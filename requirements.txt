@@ -1,0 +1,15 @@
+numpy==1.26.4
+opencv-python-headless==4.11.0.86
+onnxruntime==1.22.1
+ctranslate2==4.6.0
+sentencepiece==0.2.1
+mss==10.0.0
+PySide6-Essentials==6.8.3
+setuptools==80.9.0
+winrt-runtime==4.2.1 ; sys_platform == 'win32'
+winrt-Windows.Media.Ocr ; sys_platform == 'win32'
+winrt-Windows.Globalization ; sys_platform == 'win32'
+winrt-Windows.Graphics.Imaging ; sys_platform == 'win32'
+winrt-Windows.Foundation ; sys_platform == 'win32'
+winrt-Windows.Foundation.Collections ; sys_platform == 'win32'
+winrt-Windows.Storage.Streams ; sys_platform == 'win32'

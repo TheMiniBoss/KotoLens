@@ -1,0 +1,51 @@
+"""Run with runtime\\python.exe test_local.py from the extracted directory."""
+import os
+os.environ['QT_QPA_PLATFORM']='offscreen'
+import unittest
+from unittest.mock import patch
+import app
+from app import QApplication, QPainter, QColor, QFont, np
+from PySide6.QtGui import QImage
+
+qt=QApplication([])
+
+def dialogue(text):
+    im=QImage(740,104,QImage.Format_ARGB32)
+    im.fill(QColor(32,34,41))
+    p=QPainter(im)
+    p.setFont(QFont('Yu Gothic UI' if os.name=='nt' else 'Noto Sans CJK JP',26))
+    p.setPen(QColor('white'))
+    p.drawText(38,63,text)
+    p.end()
+    return np.frombuffer(im.bits(),np.uint8).reshape(104,740,4).copy()
+
+
+class TestLocal(unittest.TestCase):
+    def test_live(self):
+        worker=app.Live({},False,False,False)
+        outputs=[]
+        worker.output.connect(lambda rows,state:outputs.append(rows))
+        frames=[dialogue('こんにちは。'),dialogue('こんにちは。'),dialogue('一緒に行こう！'),dialogue('')]
+        with patch.object(app.mss,'mss') as grab:
+            grab.return_value.__enter__.return_value.grab.side_effect=frames
+            with patch.object(worker,'isInterruptionRequested',side_effect=lambda:len(outputs)>=3):
+                worker.run()
+        assert len(outputs)==3,outputs
+        assert 'Hello' in outputs[0][0][1],outputs
+        assert 'together' in outputs[1][0][1],outputs
+        assert outputs[2]==[]
+        layer=app.Layer()
+        layer.resize(740,104)
+        layer.rows=outputs[0]
+        self.assertGreater(layer.grab().toImage().pixelColor(80,48).alpha(),0)
+        layer.hidden_text=True
+        self.assertEqual(layer.grab().toImage().pixelColor(80,48).alpha(),0)
+
+    def test_french(self):
+        tr=app.Translator(True)
+        self.assertEqual(tr.cached('こんにちは。'),'Bonjour.')
+        tr.cached('こんにちは。')
+        self.assertEqual(tr.cached.cache_info().hits,1)
+
+if __name__=='__main__':
+    unittest.main()
