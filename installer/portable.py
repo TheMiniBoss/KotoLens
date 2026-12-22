@@ -1,0 +1,65 @@
+"""Rebuild the portable distribution and NSIS installer on Ubuntu 24.04."""
+from pathlib import Path
+import tempfile
+import zipfile
+import hashlib
+import shutil
+import sys
+import subprocess
+from build import build
+
+ROOT = Path(__file__).resolve().parents[1]
+OCR = 'https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv4/'
+ARGOS = 'https://argos-net.com/v1/translate-'
+ASSETS = {
+    'runtime.zip': ('https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip',
+                    '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3'),
+    'det.onnx': (OCR+'det/ch_PP-OCRv4_det_infer.onnx',
+                 'd2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9'),
+    'japan.onnx': (OCR+'rec/japan_PP-OCRv4_rec_infer.onnx',
+                   'e1075a67dba758ecfc7ebc78a10ae61c95ac8fb66a9c86fab5541e33f085cb7a'),
+    'ja.zip': (ARGOS+'ja_en-1_1.argosmodel',
+               '623e3477959a815eb0a5ef53e09079ae8f1f9d3bbcd230473baf28c03fb83335'),
+    'fr.zip': (ARGOS+'en_fr-1_9.argosmodel',
+               '3a65ed83364f4e7b06e30f9dd823db1934899ed3ce839e63f46dc7b09dc797b4'),
+}
+
+
+def package(work, dist):
+    source = work / 'KotoLens'
+    models = source / 'models'
+    runtime = source / 'runtime'
+    models.mkdir(parents=True)
+    dist.mkdir(exist_ok=True)
+    for name in ('app.py','engine.py','start.py','launcher.c','test_local.py',
+                 'requirements.txt','Essai.html','LIRE-MOI.txt'):
+        shutil.copyfile(ROOT/name, source/name)
+    for name, (url, digest) in ASSETS.items():
+        path = work / name
+        if not path.exists():
+            subprocess.run(['curl','-fsSL','--retry','3',url,'-o',path], check=True)
+        with path.open('rb') as f:
+            if hashlib.file_digest(f,'sha256').hexdigest() != digest:
+                raise ValueError(name)
+        if name.endswith('.zip'):
+            with zipfile.ZipFile(path) as z:
+                z.extractall(runtime if name=='runtime.zip' else models)
+        else:
+            shutil.copyfile(path,models/name)
+    (runtime/'python312._pth').write_text('python312.zip\n.\n..\nLib/site-packages\nimport site\n')
+    subprocess.run([sys.executable,'-m','pip','install','--only-binary=:all:',
+                    '--platform','win_amd64','--python-version','3.12','--implementation','cp',
+                    '--no-compile','--no-deps','--require-hashes','--target',runtime/'Lib/site-packages',
+                    '-r',ROOT/'installer/wheels.txt'], check=True)
+    subprocess.run(['x86_64-w64-mingw32-gcc','-Os','-s','-static','-mwindows',source/'launcher.c',
+                    '-o',source/'KotoLens.exe'],check=True)
+    with zipfile.ZipFile(dist/'KotoLens-Win11.zip','w',zipfile.ZIP_DEFLATED,compresslevel=1) as z:
+        for path in sorted(source.rglob('*')):
+            if path.is_file():
+                z.write(path,path.relative_to(work))
+    build(source,dist/'KotoLens-Setup.exe')
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as folder:
+        package(Path(folder), ROOT/'dist')
