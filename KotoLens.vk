@@ -1,0 +1,58 @@
+// The Python host publishes an immutable record after each action.
+view KotoLens {
+    @Event language
+    @Event engine
+    @Event ink
+    @Event protect
+    @Event joinLines
+    @Event selectArea
+    @Event runLive
+
+    VStack(alignment: .leading, spacing: 16) {
+        HStack(spacing: 12) {
+            Image(systemName: "character.bubble").font(.title).foregroundStyle(.Tint)
+            Text("KotoLens").font(.title)
+            Spacer()
+            Text("LOCAL").font(.caption).foregroundStyle(.Tint)
+        }
+        Text(model.status).font(.subheadline).foregroundStyle(.Foreground.secondary)
+        Divider()
+        HStack {
+            Text("Japonais →")
+            Spacer()
+            Button(model.languageLabel) { emit language }.disabled(model.running)
+        }
+        HStack {
+            Text("Moteur")
+            Spacer()
+            Button(model.engineLabel) { emit engine }.disabled(model.running)
+        }
+        Divider()
+        HStack {
+            Text("Masquage")
+            Spacer()
+            Button(model.inkLabel) { emit ink }.disabled(model.running)
+        }
+        HStack {
+            Text("Mode RPG Maker")
+            Spacer()
+            Button(model.protectLabel) { emit protect }.disabled(model.running)
+        }
+        HStack {
+            Text("Relier les lignes")
+            Spacer()
+            Button(model.joinLabel) { emit joinLines }.disabled(model.lockJoin)
+        }
+        Divider()
+        Text(model.zone).font(.footnote).foregroundStyle(.Foreground.secondary)
+        HStack(spacing: 12) {
+            Button("Zone   Alt + S") { emit selectArea }.disabled(model.running)
+            Spacer()
+            Button(model.action) { emit runLive }.buttonStyle(.prominent).disabled(model.stopping)
+        }
+        Text("Alt + H    Afficher ou masquer la traduction").font(.footnote).foregroundStyle(.Foreground.secondary)
+    }
+    .padding(24)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.WindowBackground)
+}
