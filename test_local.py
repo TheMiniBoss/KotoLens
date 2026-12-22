@@ -42,6 +42,82 @@ class TestLocal(unittest.TestCase):
         layer.hidden_text=True
         self.assertEqual(layer.grab().toImage().pixelColor(80,48).alpha(),0)
 
+    def test_rpg_protection(self):
+        for ratio in (1,1.25,1.5,2):
+            layer=app.Layer()
+            layer.resize(640,180)
+            layer.rpg=True
+            layer.ratio=ratio
+            portrait=app.QRect(0,0,140,180)
+            choices=app.QRect(420,0,220,180)
+            layer.exclusions=[portrait,choices]
+            rgb=(22,36,64)
+            def row(x,y,r,b,text):
+                return (tuple(round(v*ratio) for v in (x,y,r,b)),text,rgb,(255,255,255))
+            layer.rows=[row(140,12,370,46,'A long translation in a very narrow space'),
+                        row(150,55,390,90,'Next choice'),
+                        row(46,102,178,142,'Portrait'),
+                        row(418,100,560,144,'Menu')]
+            im=layer.grab().toImage().convertToFormat(QImage.Format_ARGB32)
+            alpha=np.frombuffer(im.bits(),np.uint8).reshape(180,640,4)[:,:,3]
+            self.assertTrue(alpha[60:86,170:350].any())
+            self.assertFalse(alpha[:,:140].any())
+            self.assertFalse(alpha[:,390:].any())
+            self.assertFalse(alpha[90:,:].any())
+            self.assertFalse(alpha[46:55,:].any())
+            self.assertFalse(alpha[12:46,370:].any())
+
+    def test_rpg_rows(self):
+        masks=app.physical_masks([app.QRect(1,1,93,119)],1.25,800,400)
+        self.assertEqual(masks,[(1,1,118,150)])
+        boxes=[(5,2,47,37,'顔'), (120,10,310,47,'宿屋に泊まる'),
+               (120,42,289,79,'道具を購入する'),(120,83,290,110,'戻る')]
+        rows=app.safe_lines(boxes,masks)
+        self.assertEqual(len(rows),3)
+        self.assertEqual(rows[0][3],rows[1][1])
+        self.assertEqual([r[-1] for r in rows],[r[-1] for r in boxes[1:]])
+
+    def test_rpg_menu_transition(self):
+        frame=dialogue('こんにちは。')
+        after=dialogue('セーブ')
+        worker=app.Live({},False,False,True,rpg=True,masks=[(0,0,20,104)])
+        outputs=[]
+        worker.output.connect(lambda rows,state:outputs.append(rows))
+        with patch.object(app,'Reader') as reader, patch.object(app,'Translator') as tr, patch.object(app.mss,'mss') as grab:
+            reader.return_value.read.return_value=[(40,22,255,76,'こんにちは。'),(0,0,20,70,'顔')]
+            tr.return_value.cached.return_value='Hello.'
+            grab.return_value.__enter__.return_value.grab.side_effect=[frame,after]
+            with patch.object(worker,'isInterruptionRequested',side_effect=lambda:bool(outputs)):
+                worker.run()
+            tr.return_value.cached.assert_called_once_with('こんにちは。')
+            self.assertFalse(reader.return_value.read.call_args.args[0][:,:20].any())
+            self.assertEqual(outputs,[[]])
+
+    def test_rpg_selection(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        panel=app.Panel()
+        panel.rpg.setChecked(True)
+        self.assertFalse(panel.group.isEnabled())
+        with patch.object(panel,'toggle') as launch:
+            panel.select()
+            sel=panel.selector
+            def drag(x,y,r,b):
+                QTest.mousePress(sel,Qt.LeftButton,pos=QPoint(x,y))
+                QTest.mouseRelease(sel,Qt.LeftButton,pos=QPoint(r,b))
+            drag(30,40,630,210)
+            drag(20,40,160,210)
+            drag(450,45,625,209)
+            QTest.keyClick(sel,Qt.Key_Backspace)
+            self.assertFalse(launch.called)
+            QTest.keyClick(sel,Qt.Key_Return)
+            launch.assert_called_once()
+            self.assertEqual(panel.exclusions,[app.QRect(0,0,131,171)])
+        panel.rpg.setChecked(False)
+        self.assertIsNone(panel.zone)
+        self.assertEqual(panel.exclusions,[])
+        panel.deleteLater()
+
     def test_game_text(self):
         en, fr = app.Translator(), app.Translator(True)
         for text, expected, french in [

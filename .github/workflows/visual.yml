@@ -1,0 +1,31 @@
+name: Correctif KotoLens 0.2.1
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compiler et vérifier le correctif
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nsis p7zip-full
+          python3 -m py_compile app.py engine.py test_local.py
+          makensis -V2 -DOUTPUT="$PWD/KotoLens-Correctif-0.2.1.exe" installer/visual.nsi
+          7z x -ocheck KotoLens-Correctif-0.2.1.exe
+          cmp app.py check/app.py
+          cmp engine.py check/engine.py
+          cmp test_local.py check/test_local.py
+          sha256sum KotoLens-Correctif-0.2.1.exe > KotoLens-Correctif-0.2.1.exe.sha256
+      - name: Publier sur GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.2.1 KotoLens-Correctif-0.2.1.exe KotoLens-Correctif-0.2.1.exe.sha256 \
+            --target "$GITHUB_SHA" --prerelease --title "KotoLens 0.2.1 · Mode RPG Maker" \
+            --notes-file installer/visual.md

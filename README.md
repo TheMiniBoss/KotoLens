@@ -2,6 +2,10 @@
 
 Traducteur local de dialogues japonais pour Windows 11 x64. La traduction anglaise ou française se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
+## Correctif RPG Maker 0.2.1
+
+Sur KotoLens 0.2.0, ferme l’application puis lance [le correctif visuel](https://github.com/TheMiniBoss/KotoLens/releases/download/v0.2.1/KotoLens-Correctif-0.2.1.exe). Coche **RPG Maker**, choisis la zone avec **Alt + S**, trace des rectangles sur les éléments à préserver puis appuie sur **Entrée**. Les zones protégées sont fixes. Si le jeu change de position, refais la sélection.
+
 ## Version Windows 0.2.0
 
 [Téléchargements GitHub](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.2.0). Si tu as déjà KotoLens 0.1.0 ou 0.1.1, ferme le programme et utilise uniquement KotoLens-Update-0.2.0.exe. Pour une première installation, choisis KotoLens-Setup.exe.

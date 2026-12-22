@@ -2,9 +2,10 @@ import ctypes as ct
 from ctypes import wintypes as wt
 import sys
 import time
+import math
 import mss
 from PySide6.QtCore import Qt, QRect, QThread, Signal, QTimer, QAbstractNativeEventFilter
-from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QLinearGradient
+from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QLinearGradient, QRegion
 from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QComboBox,
                                QVBoxLayout,QHBoxLayout,QMessageBox,QCheckBox)
 from engine import GLOSSARY, clean_source, Reader, Translator, palette, cv2, np
@@ -26,18 +27,40 @@ class Selection(QWidget):
         super().__init__(None,FLAGS)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setCursor(Qt.CrossCursor)
+        self.reset(False)
+
+    def reset(self, rpg):
+        self.rpg = rpg
         self.start = None
         self.box = QRect()
+        self.drag = QRect()
+        self.exclusions = []
+        self.update()
 
     def paintEvent(self,event):
         p = QPainter(self)
         p.fillRect(self.rect(),QColor(10,18,35,105))
-        if self.box.isValid():
+        target = self.box if self.box.isValid() else self.drag
+        if target.isValid():
             p.setCompositionMode(QPainter.CompositionMode_Source)
-            p.fillRect(self.box,QColor(0,0,0,1))
+            # Keep alpha nonzero so Windows still accepts mouse input here.
+            p.fillRect(target,QColor(0,0,0,1))
             p.setPen(QPen(QColor('#69f5d6'),2))
-            p.drawRect(self.box)
-        else:
+            p.drawRect(target)
+        if self.box.isValid():
+            p.setPen(QPen(QColor('#ffac84'),2))
+            for rect in self.exclusions + [self.drag]:
+                if rect.isValid():
+                    p.fillRect(rect,QColor(190,55,20,110))
+                    p.drawRect(rect)
+            note = 'Encadre les zones à protéger  •  Entrée pour lancer  •  Clic droit pour annuler le dernier cadre'
+            y = self.height()-54 if self.box.top()<self.height()/2 else 10
+            banner = QRect(0,y,self.width(),44)
+            p.fillRect(banner,QColor(14,24,46,242))
+            p.setPen(Qt.white)
+            p.setFont(QFont('Segoe UI',11))
+            p.drawText(banner,Qt.AlignCenter,note)
+        elif not self.drag.isValid():
             p.setPen(Qt.white)
             p.setFont(QFont('Segoe UI',15))
             p.drawText(self.rect(),Qt.AlignCenter,'Encadre le dialogue à la souris     •     Échap pour annuler')
@@ -45,24 +68,48 @@ class Selection(QWidget):
 
     def mousePressEvent(self,e):
         if e.button()==Qt.RightButton:
-            self.cancel()
-        else:
+            self.undo()
+        elif e.button()==Qt.LeftButton:
             self.start=e.position().toPoint()
+            self.drag=QRect()
 
     def mouseMoveEvent(self,e):
         if self.start is not None:
-            self.box=QRect(self.start,e.position().toPoint()).normalized().intersected(self.rect())
+            limit=self.box if self.box.isValid() else self.rect()
+            self.drag=QRect(self.start,e.position().toPoint()).normalized().intersected(limit)
             self.update()
 
     def mouseReleaseEvent(self,e):
-        if self.start is None:
+        if self.start is None or e.button()!=Qt.LeftButton:
             return
         self.mouseMoveEvent(e)
-        if self.box.width()>=60 and self.box.height()>=24:
-            self.hide()
-            self.selected.emit(self.box.translated(self.geometry().topLeft()))
+        rect,self.drag,self.start=self.drag,QRect(),None
+        if self.box.isValid():
+            if rect.width()>=4 and rect.height()>=4:
+                self.exclusions.append(rect)
+        elif rect.width()>=60 and rect.height()>=24:
+            self.box=rect
+            if not self.rpg:
+                self.finish()
         else:
             self.cancel()
+        self.update()
+
+    def finish(self):
+        if self.box.isValid() and self.start is None:
+            self.hide()
+            self.selected.emit(self.box.translated(self.geometry().topLeft()))
+
+    def undo(self):
+        self.start=None
+        self.drag=QRect()
+        if self.exclusions:
+            self.exclusions.pop()
+        elif self.box.isValid():
+            self.box=QRect()
+        else:
+            self.cancel()
+        self.update()
 
     def cancel(self):
         self.hide()
@@ -71,6 +118,43 @@ class Selection(QWidget):
     def keyPressEvent(self,e):
         if e.key()==Qt.Key_Escape:
             self.cancel()
+        elif e.key() in (Qt.Key_Return,Qt.Key_Enter):
+            self.finish()
+        elif e.key()==Qt.Key_Backspace:
+            self.undo()
+
+
+def physical_masks(rects, ratio, width, height):
+    # Round outwards: fractional Windows scales must not leave a one-pixel gap.
+    return [(max(0, math.floor(r.x()*ratio)), max(0, math.floor(r.y()*ratio)),
+             min(width, math.ceil((r.right()+1)*ratio)),
+             min(height, math.ceil((r.bottom()+1)*ratio))) for r in rects]
+
+
+def intersects_mask(coords, masks):
+    x,y,r,b=coords
+    return any(x<right and left<r and y<bottom and top<b
+               for left,top,right,bottom in masks)
+
+
+def safe_lines(lines, masks):
+    # Never merge a choice with the line above. Split overlapping OCR padding
+    # at the midpoint between two vertically stacked rows.
+    lines=sorted((line for line in lines if not intersects_mask(line[:4],masks)),
+                 key=lambda line:(line[1],line[0]))
+    result=[]
+    for x,y,r,b,text in lines:
+        for index,(l,t,right,bottom,prev) in enumerate(result):
+            if right<=x or l>=r or bottom<=y:
+                continue
+            if bottom-y > .4*min(bottom-t,b-y):
+                break
+            edge=(bottom+y)//2
+            result[index]=(l,t,right,edge,prev)
+            y=edge
+        else:
+            result.append((x,y,r,b,text))
+    return result
 
 
 def paragraphs(lines):
@@ -129,6 +213,8 @@ class Layer(QWidget):
         self.rows=[]
         self.hidden_text=False
         self.ratio=1
+        self.rpg=False
+        self.exclusions=[]
 
     def capture_area(self):
         hwnd=int(self.winId())
@@ -143,6 +229,11 @@ class Layer(QWidget):
         p.setRenderHint(QPainter.TextAntialiasing)
         p.setRenderHint(QPainter.Antialiasing)
         flags=Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap
+        if self.rpg:
+            allowed=QRegion(self.rect())
+            for rect in self.exclusions:
+                allowed=allowed.subtracted(QRegion(rect))
+            p.setClipRegion(allowed)
         boxes=[]
         for coords,*_ in self.rows:
             x,y,r,b=[round(v/self.ratio) for v in coords]
@@ -156,7 +247,13 @@ class Layer(QWidget):
             font.setPixelSize(size)
             ideal=QFontMetrics(font).horizontalAdvance(text)+10
             # Keep long multi-line blocks near the original width.
-            box=fit_box(original,occupied,self.rect(),min(ideal,round(original.width()*1.7)))
+            if self.rpg:
+                box=original.intersected(self.rect())
+                if (box.width()<10 or box.height()<9 or
+                        any(box.intersects(rect) for rect in self.exclusions)):
+                    continue
+            else:
+                box=fit_box(original,occupied,self.rect(),min(ideal,round(original.width()*1.7)))
             occupied[index]=box
             area=box.adjusted(3,0,-3,0)
             while size>=9:
@@ -175,20 +272,39 @@ class Layer(QWidget):
                 grad.setColorAt(pos,QColor(*color))
             p.setPen(Qt.NoPen)
             p.setBrush(grad)
-            p.drawRoundedRect(box.adjusted(-1,-1,1,1),3,3)
+            p.save()
+            if self.rpg:
+                p.setClipRect(box, Qt.IntersectClip)
+                p.fillRect(box,grad)
+            else:
+                p.drawRoundedRect(box.adjusted(-1,-1,1,1),3,3)
             p.setFont(font)
             p.setPen(QColor(*fg))
             p.drawText(area,flags,text)
+            p.restore()
         p.end()
+
+
+def current_rows(rows, before, after):
+    """Reject obsolete lines when a choice or a new message replaces them."""
+    kept=[]
+    for row in rows:
+        x,y,r,b=row[0]
+        delta=cv2.absdiff(before[y:b,x:r],after[y:b,x:r])
+        if np.count_nonzero(delta>60) < max(8,delta.size*.045):
+            kept.append(row)
+    return kept
 
 
 class Live(QThread):
     output=Signal(list,str)
     failed=Signal(str)
 
-    def __init__(self,area,fr,llm,group,precise=True):
+    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=()):
         super().__init__()
         self.precise=precise
+        self.rpg=rpg
+        self.masks=masks
         self.area,self.fr,self.llm,self.group=area,fr,llm,group
 
     def run(self):
@@ -197,18 +313,28 @@ class Live(QThread):
             tr=Translator(self.fr,self.llm,self.precise)
             last=[]
             previous=None
+            last_gray=None
             with mss.mss() as screen:
                 while not self.isInterruptionRequested():
                     start=time.perf_counter()
                     frame=np.ascontiguousarray(np.asarray(screen.grab(self.area))[:,:,:3])
+                    for l,t,r,b in self.masks:
+                        frame[t:b,l:r]=0
                     gray=cv2.cvtColor(frame,cv2.COLOR_BGR2GRAY)
                     small=cv2.resize(gray,(max(1,gray.shape[1]//3),max(1,gray.shape[0]//3)),interpolation=cv2.INTER_AREA)
                     if previous is not None and np.count_nonzero(cv2.absdiff(small,previous)>18)<max(3,small.size*.00035):
                         self.msleep(65)
                         continue
                     previous=small
+                    if self.rpg and last:
+                        valid=current_rows(last,last_gray,gray)
+                        if len(valid)!=len(last):
+                            last=valid
+                            self.output.emit(last,'Dialogue en cours…')
                     lines=reader.read(frame)
-                    if self.group:
+                    if self.rpg:
+                        lines=safe_lines(lines,self.masks)
+                    elif self.group:
                         lines=paragraphs(lines)
                     rows=[]
                     for x,y,r,b,source in lines:
@@ -221,10 +347,19 @@ class Live(QThread):
                                          max(abs(a-c) for a,c in zip(old[0],coords))<=3),None)
                             crop=frame[y:b,x:r]
                             bg,fg=palette(crop)
-                            if stable and max(abs(a-c) for a,c in zip(stable[2][1],bg))<=12:
+                            if stable and not self.rpg and max(abs(a-c) for a,c in zip(stable[2][1],bg))<=12:
                                 rows.append(stable)
                             else:
                                 rows.append((coords,text,background(crop,bg),fg))
+                    if self.rpg and rows:
+                        # Translation may finish after a menu opened. Check again
+                        # against the game before drawing anything over it.
+                        latest=cv2.cvtColor(np.asarray(screen.grab(self.area)),cv2.COLOR_BGRA2GRAY)
+                        valid=current_rows(rows,gray,latest)
+                        if len(valid)!=len(rows):
+                            previous=None
+                        rows=valid
+                        last_gray=gray
                     last=rows
                     elapsed=round((time.perf_counter()-start)*1000)
                     name='Ollama' if tr.llm else ('FuguMT' if tr.direct else 'Argos')
@@ -253,9 +388,10 @@ class Keys(QAbstractNativeEventFilter):
 class Panel(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('KotoLens 0.2.0')
+        self.setWindowTitle('KotoLens 0.2.1')
         self.setFixedWidth(410)
         self.zone=None
+        self.exclusions=[]
         self.live=None
         self.layer=Layer()
         self.selector=Selection()
@@ -292,6 +428,9 @@ class Panel(QWidget):
         layout.addWidget(self.motor)
         self.group=QCheckBox('Relier les phrases sur plusieurs lignes')
         self.group.setChecked(True)
+        self.rpg=QCheckBox('RPG Maker · Protéger les portraits et les choix')
+        self.rpg.toggled.connect(self.change_mode)
+        layout.addWidget(self.rpg)
         layout.addWidget(self.group)
         self.pick=QPushButton('Sélectionner la zone     Alt + S')
         self.pick.clicked.connect(self.select)
@@ -304,6 +443,12 @@ class Panel(QWidget):
         hint.setObjectName('hint')
         layout.addWidget(hint)
 
+    def change_mode(self, enabled):
+        self.zone=None
+        self.exclusions=[]
+        self.pick.setText('Sélectionner la zone     Alt + S')
+        self.group.setEnabled(not enabled)
+
     def restore(self):
         self.showNormal()
         self.raise_()
@@ -314,14 +459,15 @@ class Panel(QWidget):
             return
         self.hide()
         s=self.selector
-        s.start=None
-        s.box=QRect()
+        s.reset(self.rpg.isChecked())
         s.setGeometry(QApplication.primaryScreen().geometry())
         s.show()
         s.activateWindow()
 
     def chosen(self,zone):
         self.zone=zone
+        origin=self.selector.box.topLeft()
+        self.exclusions=[r.translated(-origin.x(),-origin.y()) for r in self.selector.exclusions]
         self.pick.setText(f'Zone {zone.width()} × {zone.height()}    ·    Modifier    Alt + S')
         self.toggle()
 
@@ -344,6 +490,8 @@ class Panel(QWidget):
             return
         self.layer.hidden_text=False
         self.layer.rows=[]
+        self.layer.rpg=self.rpg.isChecked()
+        self.layer.exclusions=self.exclusions
         self.layer.setGeometry(self.zone)
         self.layer.show()
         try:
@@ -353,7 +501,9 @@ class Panel(QWidget):
             self.restore()
             QMessageBox.warning(self,'Capture',str(err))
             return
-        self.live=Live(area,self.lang.currentIndex()==1,self.motor.currentIndex()==2,self.group.isChecked(),self.motor.currentIndex()!=1)
+        masks=physical_masks(self.exclusions,self.layer.ratio,area['width'],area['height'])
+        self.live=Live(area,self.lang.currentIndex()==1,self.motor.currentIndex()==2,
+                       self.group.isChecked(),self.motor.currentIndex()!=1,self.layer.rpg,masks)
         self.live.output.connect(self.display)
         self.live.failed.connect(self.error)
         self.live.finished.connect(self.stopped)
@@ -363,8 +513,9 @@ class Panel(QWidget):
         self.live.start()
 
     def settings(self,enabled):
-        for widget in (self.lang,self.motor,self.group,self.pick):
+        for widget in (self.lang,self.motor,self.rpg,self.pick):
             widget.setEnabled(enabled)
+        self.group.setEnabled(enabled and not self.rpg.isChecked())
         self.go.setText('Démarrer     Alt + T' if enabled else 'Arrêter     Alt + T')
 
     def display(self,rows,state):
