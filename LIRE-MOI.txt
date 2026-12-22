@@ -1,11 +1,11 @@
-KotoLens 0.1 • Windows 11 x64 • Version expérimentale
+KotoLens 0.2.0 • Windows 11 x64 • Version expérimentale
 
 Extrais tout le ZIP dans un dossier court, par exemple C:\Jeux\KotoLens.
 Ouvre Essai.html dans ton navigateur, puis KotoLens.exe. Le lanceur non signé
 démarre le Python portable du dossier runtime. Aucune installation de Python,
-aucune clé, aucun compte ni réseau requis en mode Argos.
+aucune clé, aucun compte ni réseau requis avec FuguMT ou Argos.
 
-1. Garde Japonais → Anglais et Argos pour commencer.
+1. Garde Japonais → Anglais et FuguMT pour commencer.
 2. Appuie sur Alt + S puis encadre la réplique avec un peu de marge. La
    traduction démarre dès que tu relâches le bouton. Échap annule la sélection.
 3. Clique sur Réplique suivante. La première phrase devrait donner « Hello. ».
@@ -24,6 +24,9 @@ Le programme ne s’injecte pas dans le jeu. Certains jeux protégés bloquent l
 capture ou les superpositions. Respecte les règles du jeu concerné.
 
 Traitement
+FuguMT traduit les dialogues en anglais, avec Argos en secours. Pour le français,
+le moteur anglais → français reçoit la traduction anglaise. Les commandes et
+certains messages de combat utilisent directement le lexique bilingue.
 RapidOCR (PP-OCRv4 japonais via ONNX Runtime) analyse les images modifiées.
 Sans résultat, l’appli essaie l’OCR japonais Windows si disponible puis
 réessaie avec davantage de contraste. Le pack OCR japonais de Windows est
@@ -37,16 +40,16 @@ Option locale Ollama
 Pour essayer une autre traduction, installe Ollama depuis https://ollama.com
 et télécharge le modèle en lançant dans un terminal
     ollama pull qwen2.5:3b
-Laisse Ollama actif et choisis le second moteur. Le texte reconnu est envoyé
+Laisse Ollama actif et choisis le troisième moteur. Le texte reconnu est envoyé
 au serveur local 127.0.0.1 sur le port 11434. Ollama peut utiliser la RTX selon
 les pilotes et la mémoire disponible. Le premier chargement peut être lent.
-En cas d’erreur ou de délai dépassé, Argos prend le relais jusqu’à la pause.
+En cas d’erreur ou de délai dépassé, FuguMT prend le relais jusqu’à la pause.
 Aucun abonnement ni quota dans les deux modes. Ollama est facultatif et séparé.
 
 Limites
 L’application estime une teinte de fond, la couleur des lettres et leur taille.
-Elle ne reconstruit pas les textures. Les phrases très longues peuvent être
-coupées. Les polices stylisées, les animations, le japonais vertical et les
+Elle ne reconstruit pas les textures. Les phrases trop longues pour la zone
+restent en japonais. Les polices stylisées, les animations, le japonais vertical et les
 noms propres peuvent réduire la précision. Les résultats peuvent varier.
 Si Windows signale une DLL manquante, vérifie l’extraction complète et le
 redistribuable Microsoft Visual C++ x64. Windows 11 N peut exiger Media Feature Pack.
@@ -64,3 +67,8 @@ Modèles Argos Translate issus d’OPUS, crédits dans models/*/README.md
 https://argos-net.com/v1/translate-ja_en-1_1.argosmodel
 https://argos-net.com/v1/translate-en_fr-1_9.argosmodel
 Sources de l’application incluses dans ce dossier.
+
+FuguMT japonais → anglais de s-taka https://huggingface.co/staka/fugumt-ja-en
+Conversion CTranslate2 INT8 de pankotaro, poids distribués sans modification
+https://huggingface.co/pankotaro/fugumt-ja-en-ct2-int8
+Licence du modèle CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/

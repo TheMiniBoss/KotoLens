@@ -85,6 +85,37 @@ UNKNOWN = re.compile(r"(?:<|\[|&lt;)\s*u\s*n\s*k(?:nown)?\s*(?:>|\]|&gt;)|\ufffd
 DECORATION = re.compile(r"[\u2600-\u27bf\ufe0e\ufe0f\u200b-\u200d\U0001f300-\U0001faff]+")
 EDGE = " \t\n「」『』【】\"♪♫★☆◆◇▼▶▷▲«»"
 GLOSSARY = {
+    "こんにちは": ("Hello", "Bonjour"),
+    "セーブデータを上書きしますか": ("Overwrite the save data", "Écraser la sauvegarde"),
+    "上書きしますか": ("Overwrite", "Écraser"),
+    "セーブしますか": ("Save the game", "Sauvegarder la partie"),
+    "ロードしますか": ("Load the game", "Charger la partie"),
+    "セーブデータを削除しますか": ("Delete the save data", "Supprimer la sauvegarde"),
+    "セーブデータをロードしますか": ("Load the save data", "Charger la sauvegarde"),
+    "セーブが完了しました": ("Game saved", "Partie sauvegardée"),
+    "セーブしました": ("Game saved", "Partie sauvegardée"),
+    "レベルが上がった": ("Level up", "Niveau supérieur"),
+    "レベルアップ": ("Level up", "Niveau supérieur"),
+    "このアイテムは使えません": ("You can't use this item", "Impossible d’utiliser cet objet"),
+    "お金が足りません": ("Not enough money", "Pas assez d’argent"),
+    "経験値": ("EXP", "Expérience"),
+    "攻撃力": ("Attack", "Attaque"),
+    "防御力": ("Defense", "Défense"),
+    "体力": ("Health", "Santé"),
+    "魔力": ("Magic power", "Puissance magique"),
+    "獲得経験値": ("EXP gained", "Expérience gagnée"),
+    "所持金": ("Money", "Argent"),
+    "残り時間": ("Time left", "Temps restant"),
+    "難易度": ("Difficulty", "Difficulté"),
+    "回復": ("Heal", "Soigner"),
+    "所持数": ("Owned", "En stock"),
+    "購入": ("Purchase", "Acheter"),
+    "売却": ("Sell", "Vendre"),
+    "仲間": ("Allies", "Alliés"),
+    "勝利": ("Victory", "Victoire"),
+    "敗北": ("Defeat", "Défaite"),
+    "ゲームオーバー": ("Game over", "Partie terminée"),
+    "もう一度": ("Try again", "Réessayer"),
     "はい": ("Yes", "Oui"),
     "いいえ": ("No", "Non"),
     "決定": ("Confirm", "Confirmer"),
@@ -168,15 +199,35 @@ def usable(text):
             and not UNKNOWN.search(unicodedata.normalize("NFKC", text)))
 
 
+# Full-line templates preserve exact amounts and avoid treating ordinary
+# dialogue as combat messages.
+MESSAGES = [
+    (r"敵に([0-9,]+)のダメージを与えた", "Dealt {} damage to the enemy", "{} dégâts infligés à l’ennemi"),
+    (r"([0-9,]+)のダメージを受けた", "Took {} damage", "{} dégâts subis"),
+    (r"([0-9,]+)の経験値を獲得した", "Gained {} EXP", "{} points d’expérience gagnés"),
+    (r"HPが([0-9,]+)回復した", "Recovered {} HP", "{} PV récupérés"),
+    (r"レベルが([0-9,]+)に上がった", "Reached level {}", "Niveau {} atteint"),
+    (r"残り([0-9]+)秒", "{} s remaining", "Temps restant : {} s"),
+]
+
+
 def lookup(text, french):
     text = unicodedata.normalize("NFKC", text)
     key = text.rstrip(".。!?").strip()
-    if key not in GLOSSARY:
-        return ""
     suffix = text[len(key):].strip().replace("。", ".")
     if french and suffix.startswith(("!", "?")):
         suffix = " " + suffix
-    return GLOSSARY[key][int(french)] + suffix
+    if key in GLOSSARY:
+        return GLOSSARY[key][int(french)] + suffix
+    for pattern, en, fr in MESSAGES:
+        match = re.fullmatch(pattern, key)
+        if match:
+            return (fr if french else en).format(*match.groups()) + suffix
+    stat = re.fullmatch(r"(攻撃力|防御力|体力|魔力|経験値|獲得経験値|所持金|残り時間|所持数)\s*:?\s*([+-]?[0-9][0-9,:./]*%?)", key)
+    if stat:
+        label, value = stat.groups()
+        return GLOSSARY[label][int(french)] + (" : " if french else ": ") + value + suffix
+    return ""
 
 
 class Model:
@@ -213,6 +264,31 @@ class Model:
         return ""
 
 
+class Fugu:
+    def __init__(self):
+        folder = ROOT / "fugu"
+        self.tokenizer = sp.SentencePieceProcessor(model_file=str(folder / "source.spm"))
+        self.translator = ctranslate2.Translator(str(folder), device="cpu",
+                                                compute_type="int8", intra_threads=4)
+
+    def __call__(self, text):
+        # This Marian conversion has add_source_eos=false.
+        tokens = self.tokenizer.encode(text, out_type=str) + ["</s>"]
+        result = self.translator.translate_batch([tokens], beam_size=3,
+            max_decoding_length=160, no_repeat_ngram_size=4)[0]
+        words = "".join(result.hypotheses[0]).replace("▁", " ").strip()
+        return words[:1].upper() + words[1:]
+
+
+def faithful(source, result):
+    if not usable(result) or re.search(r"&\s*#|<pad>|</?s>", result):
+        return False
+    # Prefer the original over a mistranslated count, price, HP or timer.
+    def amounts(value):
+        return sorted(re.findall(r"[0-9]+", re.sub(r"(?<=\d)[,\u202f](?=\d{3}\b)", "", value)))
+    return amounts(source) == amounts(result)
+
+
 def ollama(text, lang):
     conn = http.client.HTTPConnection('127.0.0.1',11434,timeout=15)
     try:
@@ -230,9 +306,15 @@ def ollama(text, lang):
 
 
 class Translator:
-    def __init__(self, french=False, use_llm=False):
+    def __init__(self, french=False, use_llm=False, precise=True):
         self.llm = use_llm
         self.french = french
+        self.direct = None
+        if precise and (ROOT / 'fugu/model.bin').is_file():
+            try:
+                self.direct = Fugu()
+            except (RuntimeError, ValueError, OSError):
+                pass
         self.en = Model('ja_en')
         self.fr = Model('translate-en_fr-1_9') if french else None
         self.cached = lru_cache(512)(self.translate)
@@ -244,27 +326,37 @@ class Translator:
         entry = lookup(text, self.french)
         if entry:
             return entry
+        # Translate complete sentences separately to avoid losing the second
+        # sentence in a multi-line dialogue. Keep the full text for Ollama.
+        if not self.llm:
+            parts = re.split(r"(?<=[。！？])(?=[^。！？])", text)
+            if 1 < len(parts) <= 5 and all(JP.search(part) for part in parts):
+                results = [self.cached(part) for part in parts]
+                if all(results):
+                    return " ".join(results)
         if self.llm:
             try:
                 result = ollama(text,'French' if self.french else 'English')
-                if usable(result):
+                if faithful(text, result):
                     return result
             except (OSError,ValueError,KeyError,http.client.HTTPException):
                 self.llm = False
-        english = self.en(text)
         prefix = ""
-        if not usable(english):
-            # Preserve a short unrecognized form of address verbatim.
-            name, sep, sentence = text.partition("、")
-            if not (sep and 1 <= len(name) <= 6 and JP.search(sentence)
-                    and self.en.tokenizer.unk_id() in self.en.tokenizer.encode(name)):
-                return ""
-            prefix = name + ", "
-            english = self.en(sentence)
-            if not usable(english):
-                return ""
+        name, sep, sentence = text.partition("、")
+        if (sep and 1 <= len(name) <= 6 and JP.search(sentence)
+                and self.en.tokenizer.unk_id() in self.en.tokenizer.encode(name)):
+            prefix, text = name + ", ", sentence
+        if self.direct:
+            english = self.direct(text)
+            if faithful(text, english):
+                result = self.fr(english) if self.fr else english
+                if faithful(text, result):
+                    return prefix + result
+        english = self.en(text)
+        if not faithful(text, english):
+            return ""
         result = self.fr(english) if self.fr else english
-        return prefix + result if usable(result) else ""
+        return prefix + result if faithful(text, result) else ""
 
 
 def palette(img):

@@ -4,10 +4,10 @@ import sys
 import time
 import mss
 from PySide6.QtCore import Qt, QRect, QThread, Signal, QTimer, QAbstractNativeEventFilter
-from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen
+from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QLinearGradient
 from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QComboBox,
                                QVBoxLayout,QHBoxLayout,QMessageBox,QCheckBox)
-from engine import Reader, Translator, palette, cv2, np
+from engine import GLOSSARY, clean_source, Reader, Translator, palette, cv2, np
 
 if sys.platform == 'win32':
     user = ct.windll.user32
@@ -73,6 +73,54 @@ class Selection(QWidget):
             self.cancel()
 
 
+def paragraphs(lines):
+    """Join aligned wrapped dialogue, leaving menu labels and columns separate."""
+    groups = []
+    for line in sorted(lines, key=lambda a: (a[1], a[0])):
+        x,y,r,b,word = line
+        if groups:
+            left,top,right,bottom,previous = groups[-1][-1]
+            h = bottom-top
+            if (0.72*h <= b-y <= 1.35*h and -.25*h <= y-bottom <= .7*h
+                    and abs(x-left) <= h and right-left >= 5*h
+                    and not previous.endswith(tuple("。！？!?」』:："))
+                    and clean_source(previous) not in GLOSSARY
+                    and clean_source(word) not in GLOSSARY):
+                groups[-1].append(line)
+                continue
+        groups.append([line])
+    result = []
+    for group in groups:
+        left,top,right,bottom,text = zip(*group)
+        result.append((min(left),min(top),max(right),max(bottom),''.join(text)))
+    return result
+
+
+def background(crop, base):
+    # Estimate the horizontal colour trend without reproducing the glyphs.
+    if crop.shape[1] < 24:
+        return (base,base,base)
+    stops=[]
+    for part in np.array_split(crop,3,axis=1):
+        median=np.median(part[::2,::2,::-1],axis=(0,1))
+        stops.append(tuple(map(int,np.clip(median,np.subtract(base,35),np.add(base,35)))))
+    return tuple(stops)
+
+
+def fit_box(box, others, viewport, desired):
+    # Limit expansion to the unoccupied space within the selected region.
+    left,right=viewport.left(),viewport.right()
+    for other in others:
+        if other.bottom()<box.top() or other.top()>box.bottom():
+            continue
+        if other.left()>box.right():
+            right=min(right,other.left()-4)
+        elif other.right()<box.left():
+            left=max(left,other.right()+4)
+    width=max(box.width(),min(desired,right-left+1))
+    return QRect(max(left,min(box.x(),right-width+1)),box.y(),width,box.height())
+
+
 class Layer(QWidget):
     def __init__(self):
         super().__init__(None,FLAGS | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus)
@@ -93,27 +141,44 @@ class Layer(QWidget):
     def paintEvent(self,event):
         p=QPainter(self)
         p.setRenderHint(QPainter.TextAntialiasing)
+        p.setRenderHint(QPainter.Antialiasing)
         flags=Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap
-        for coords,text,bg,fg in ([] if self.hidden_text else self.rows):
+        boxes=[]
+        for coords,*_ in self.rows:
             x,y,r,b=[round(v/self.ratio) for v in coords]
-            box=QRect(x,y,r-x,b-y)
+            boxes.append(QRect(x,y,r-x,b-y))
+        occupied=boxes.copy()
+        for index,(_,text,bg,fg) in enumerate([] if self.hidden_text else self.rows):
+            original=boxes[index]
             font=QFont('Segoe UI')
             font.setWeight(QFont.DemiBold)
-            size=max(10,min(38,round(box.height()*.71)))
-            while True:
+            size=max(10,min(34,round(original.height()*.70)))
+            font.setPixelSize(size)
+            ideal=QFontMetrics(font).horizontalAdvance(text)+10
+            # Keep long multi-line blocks near the original width.
+            box=fit_box(original,occupied,self.rect(),min(ideal,round(original.width()*1.7)))
+            occupied[index]=box
+            area=box.adjusted(3,0,-3,0)
+            while size>=9:
                 font.setPixelSize(size)
                 metrics=QFontMetrics(font)
-                bounds=metrics.boundingRect(box,flags,text)
-                if (bounds.height()<=box.height() and bounds.width()<=box.width()) or size<=9:
+                bounds=metrics.boundingRect(area,flags,text)
+                if bounds.height()<=area.height() and bounds.width()<=area.width():
                     break
                 size-=1
-            if bounds.height()>box.height() or bounds.width()>box.width():
-                box.setWidth(min(self.width()-x,max(box.width(),metrics.horizontalAdvance(text)+4)))
-                box.setHeight(min(self.height()-y,max(box.height(),metrics.boundingRect(box,flags,text).height())))
-            p.fillRect(box.adjusted(-2,-1,2,1),QColor(*bg))
+            if size<9:
+                # A clipped translation can hide a negation or a number.
+                continue
+            grad=QLinearGradient(box.left(),0,box.right(),0)
+            stops=(bg,bg,bg) if isinstance(bg[0],int) else bg
+            for pos,color in zip((0,.5,1),stops):
+                grad.setColorAt(pos,QColor(*color))
+            p.setPen(Qt.NoPen)
+            p.setBrush(grad)
+            p.drawRoundedRect(box.adjusted(-1,-1,1,1),3,3)
             p.setFont(font)
             p.setPen(QColor(*fg))
-            p.drawText(box,flags,text)
+            p.drawText(area,flags,text)
         p.end()
 
 
@@ -121,14 +186,16 @@ class Live(QThread):
     output=Signal(list,str)
     failed=Signal(str)
 
-    def __init__(self,area,fr,llm,group):
+    def __init__(self,area,fr,llm,group,precise=True):
         super().__init__()
+        self.precise=precise
         self.area,self.fr,self.llm,self.group=area,fr,llm,group
 
     def run(self):
         try:
             reader=Reader()
-            tr=Translator(self.fr,self.llm)
+            tr=Translator(self.fr,self.llm,self.precise)
+            last=[]
             previous=None
             with mss.mss() as screen:
                 while not self.isInterruptionRequested():
@@ -141,18 +208,26 @@ class Live(QThread):
                         continue
                     previous=small
                     lines=reader.read(frame)
-                    if self.group and lines:
-                        left,top,right,bottom,strings=zip(*lines)
-                        lines=[(min(left),min(top),max(right),max(bottom),''.join(strings))]
+                    if self.group:
+                        lines=paragraphs(lines)
                     rows=[]
                     for x,y,r,b,source in lines:
                         if self.isInterruptionRequested():
                             return
                         text=tr.cached(source)
                         if text:
-                            rows.append(((x,y,r,b),text,*palette(frame[y:b,x:r])))
+                            coords=(x,y,r,b)
+                            stable=next((old for old in last if old[1]==text and
+                                         max(abs(a-c) for a,c in zip(old[0],coords))<=3),None)
+                            crop=frame[y:b,x:r]
+                            bg,fg=palette(crop)
+                            if stable and max(abs(a-c) for a,c in zip(stable[2][1],bg))<=12:
+                                rows.append(stable)
+                            else:
+                                rows.append((coords,text,background(crop,bg),fg))
+                    last=rows
                     elapsed=round((time.perf_counter()-start)*1000)
-                    name='Ollama' if tr.llm else 'Argos'
+                    name='Ollama' if tr.llm else ('FuguMT' if tr.direct else 'Argos')
                     state=f'{name}   ·   {elapsed} ms' if rows else 'En attente de texte japonais'
                     self.output.emit(rows,state)
                     self.msleep(max(10,140-elapsed))
@@ -178,7 +253,7 @@ class Keys(QAbstractNativeEventFilter):
 class Panel(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('KotoLens')
+        self.setWindowTitle('KotoLens 0.2.0')
         self.setFixedWidth(410)
         self.zone=None
         self.live=None
@@ -211,11 +286,12 @@ class Panel(QWidget):
         self.lang=QComboBox()
         self.lang.addItems(['Japonais   →   Anglais','Japonais   →   Français'])
         self.motor=QComboBox()
-        self.motor.addItems(['Argos   ·   Rapide sur processeur','Ollama   ·   Qwen 2.5 3B + secours Argos'])
+        self.motor.addItems(['FuguMT   ·   Dialogues','Argos   ·   Rapide','Ollama   ·   Qwen 2.5 3B'])
         layout.addSpacing(4)
         layout.addWidget(self.lang)
         layout.addWidget(self.motor)
-        self.group=QCheckBox('Regrouper les lignes du dialogue')
+        self.group=QCheckBox('Relier les phrases sur plusieurs lignes')
+        self.group.setChecked(True)
         layout.addWidget(self.group)
         self.pick=QPushButton('Sélectionner la zone     Alt + S')
         self.pick.clicked.connect(self.select)
@@ -277,7 +353,7 @@ class Panel(QWidget):
             self.restore()
             QMessageBox.warning(self,'Capture',str(err))
             return
-        self.live=Live(area,self.lang.currentIndex()==1,self.motor.currentIndex()==1,self.group.isChecked())
+        self.live=Live(area,self.lang.currentIndex()==1,self.motor.currentIndex()==2,self.group.isChecked(),self.motor.currentIndex()!=1)
         self.live.output.connect(self.display)
         self.live.failed.connect(self.error)
         self.live.finished.connect(self.stopped)

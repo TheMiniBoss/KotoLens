@@ -25,6 +25,28 @@ ASSETS = {
 }
 
 
+FUGU_URL = ('https://huggingface.co/pankotaro/fugumt-ja-en-ct2-int8/resolve/'
+            '791ad4b3304250f06c1da4fb92258dfaf1483df4/')
+FUGU = {
+    'README.md': 'fe5543ccd55352a100e02212046b5ed6cc1083942c42e1b9880d7886e9952b6d',
+    'config.json': '72901fbd8abd89fb5cf4a388f26fc681f5c4c58a1e1a88b30b879f107270e7ee',
+    'model.bin': 'd024a5c05ee549c08032b8c7aec5950b3e6da28514d153f56ceb705e49199e56',
+    'shared_vocabulary.json': '8ec24c01d9ef082bc8d1d888b42aee197b1d48589ee43b22d8884fc86a2d8bc9',
+    'source.spm': '2b75a55d81ba5be08d5cc971eecbb03d8efaf66382f2a4f9f0a5fe2fca2b6741',
+}
+
+
+def fetch_fugu(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    for name,digest in FUGU.items():
+        path = folder / name
+        if not path.exists():
+            subprocess.run(['curl','-fsSL','--retry','3',FUGU_URL+name,'-o',path], check=True)
+        with path.open('rb') as f:
+            if hashlib.file_digest(f,'sha256').hexdigest() != digest:
+                raise ValueError(name)
+
+
 def package(work, dist):
     source = work / 'KotoLens'
     models = source / 'models'
@@ -34,6 +56,9 @@ def package(work, dist):
     for name in ('app.py','engine.py','start.py','launcher.c','test_local.py',
                  'requirements.txt','Essai.html','LIRE-MOI.txt'):
         shutil.copyfile(ROOT/name, source/name)
+    fetch_fugu(models/'fugu')
+    subprocess.run(['makensis', '-V2', '-DOUTPUT='+str(dist/'KotoLens-Update-0.2.0.exe'),
+                    '-DFUGU='+str(models/'fugu'), ROOT/'installer/update.nsi'], check=True)
     for name, (url, digest) in ASSETS.items():
         path = work / name
         if not path.exists():
