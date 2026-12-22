@@ -468,6 +468,7 @@ class VekaPanel(QWidget):
 
     def __init__(self,panel):
         super().__init__(panel)
+        self.timer=QTimer(self)
         self.hide()
         from veka_ui import Veka,fields,Event
         self.fields,self.Event=fields,Event
@@ -477,7 +478,6 @@ class VekaPanel(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.ui=Veka(self.action.emit)
         self.picture=QImage()
-        self.timer=QTimer(self)
         self.timer.timeout.connect(self.tick)
         try:
             self.sync()
@@ -645,6 +645,9 @@ class Panel(QWidget):
             try:
                 self.veka=VekaPanel(self)
             except (ImportError,RuntimeError,OSError,ValueError,AttributeError):
+                if sys.stderr:
+                    import traceback
+                    traceback.print_exc()
                 self.setWindowTitle('KotoLens 0.3.0 · Interface de secours')
                 return
             self.veka.failed.connect(self.fallback,Qt.QueuedConnection)
