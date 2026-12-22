@@ -22,14 +22,27 @@ jobs:
           python veka_ui.py
           if ($LASTEXITCODE -ne 0) { throw "Invalid view" }
           python installer/check_panel.py
+      - name: Exercise embedded Python, Qt, Veka and the local models
+        shell: pwsh
+        run: |
+          curl.exe -fsSL --retry 3 https://github.com/TheMiniBoss/KotoLens/releases/download/v0.2.0/KotoLens-Win11.zip -o base.zip
+          if ((Get-FileHash base.zip).Hash -ne '35d89ceb750a6c36429dcdcdc999d60fa4568599bf5435b6518ddd78596bcb0e') { throw 'Base checksum' }
+          7z x base.zip -obase -bso0
+          Copy-Item app.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
+          Set-Location base/KotoLens
+          .\runtime\python.exe -B check_windows.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: panel
-          path: panel.png
+          path: |
+            panel.png
+            base/KotoLens/KotoLens-Veka.png
           retention-days: 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: veka
-          path: veka.dll
+          path: |
+            veka.dll
+            base/KotoLens/KotoLens-Veka.png
           retention-days: 1

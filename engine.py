@@ -18,6 +18,7 @@ cv2.setNumThreads(2)
 
 def session(name):
     opt = ort.SessionOptions()
+    opt.add_session_config_entry("session.intra_op.allow_spinning", "0")
     opt.intra_op_num_threads = 3
     opt.inter_op_num_threads = 1
     return ort.InferenceSession(str(ROOT / name), opt, providers=["CPUExecutionProvider"])
@@ -30,6 +31,7 @@ def run(model, img):
 
 class Reader:
     def __init__(self):
+        self.memo = lru_cache(64)(self._recognize)
         self.native = sys.platform == "win32"
         self.det = session("det.onnx")
         self.rec = session("japan.onnx")
@@ -39,7 +41,12 @@ class Reader:
         h, w = crop.shape[:2]
         width = min(1600, max(16, round(48*w/h)))
         img = cv2.resize(crop, (width, 48))
-        img = cv2.copyMakeBorder(img, 0, 0, 0, max(0, 320-width), cv2.BORDER_CONSTANT, value=(127,)*3)
+        return self.memo(img.tobytes())
+
+    def _recognize(self, pixels):
+        img = np.frombuffer(pixels, np.uint8).reshape(48,-1,3)
+        width = img.shape[1]
+        img = cv2.copyMakeBorder(img, 0, 0, 0, max(0, 128-width), cv2.BORDER_CONSTANT, value=(127,)*3)
         p = run(self.rec, img)
         ids = p.argmax(axis=1)
         keep = (ids != 0) & (ids != np.r_[-1, ids[:-1]])
@@ -65,7 +72,16 @@ class Reader:
             l,t = max(0,int((x-pad)*w/W)),max(0,int((y-pad)*h/H))
             r,d = min(w,int((x+a+pad)*w/W)+1),min(h,int((y+b+pad)*h/H)+1)
             text,score = self.recognize(src[t:d,l:r])
-            if score >= .57 and JP.search(text):
+            if not enhanced and .45 <= score < .81:
+                # A second reading can recover small, outlined game fonts.
+                mono = cv2.cvtColor(src[t:d,l:r], cv2.COLOR_BGR2GRAY)
+                _,binary = cv2.threshold(mono,0,255,cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+                if binary.mean()<128:
+                    binary=cv2.bitwise_not(binary)
+                alt,confidence=self.recognize(cv2.cvtColor(binary,cv2.COLOR_GRAY2BGR))
+                if confidence>score+.03 and JP.search(alt):
+                    text,score=alt,confidence
+            if score >= .65 and JP.search(text):
                 lines.append((l,t,r,d,text))
         return sorted(lines,key=lambda row:row[1])
 
@@ -85,6 +101,36 @@ UNKNOWN = re.compile(r"(?:<|\[|&lt;)\s*u\s*n\s*k(?:nown)?\s*(?:>|\]|&gt;)|\ufffd
 DECORATION = re.compile(r"[\u2600-\u27bf\ufe0e\ufe0f\u200b-\u200d\U0001f300-\U0001faff]+")
 EDGE = " \t\n「」『』【】\"♪♫★☆◆◇▼▶▷▲«»"
 GLOSSARY = {
+    "この武器はまだ装備できません": ("You can't equip this weapon yet", "Tu ne peux pas encore équiper cette arme"),
+    "装備できません": ("Cannot equip", "Équipement impossible"),
+    "ここではセーブできません": ("You can't save here", "Impossible de sauvegarder ici"),
+    "今は使えません": ("Cannot use now", "Utilisation impossible pour le moment"),
+    "鍵がかかっている": ("It's locked", "C’est verrouillé"),
+    "鍵が必要です": ("A key is required", "Il faut une clé"),
+    "MPが足りません": ("Not enough MP", "Pas assez de PM"),
+    "このまま進みますか": ("Proceed", "Continuer"),
+    "宿屋に泊まる": ("Stay at the inn", "Dormir à l’auberge"),
+    "会話": ("Talk", "Parler"),
+    "戦闘不能": ("Knocked out", "K.O."),
+    "必殺技": ("Special move", "Technique spéciale"),
+    "通常攻撃": ("Basic attack", "Attaque normale"),
+    "状態異常": ("Status ailment", "Altération d’état"),
+    "全回復": ("Full recovery", "Récupération complète"),
+    "毒": ("Poison", "Poison"),
+    "防具": ("Armor", "Armure"),
+    "武器": ("Weapons", "Armes"),
+    "アクセサリー": ("Accessories", "Accessoires"),
+    "ステータス": ("Status", "Statut"),
+    "並び替え": ("Formation", "Formation"),
+    "最強装備": ("Optimize gear", "Optimiser"),
+    "全て外す": ("Unequip all", "Tout retirer"),
+    "大事なもの": ("Key items", "Objets clés"),
+    "ニューゲーム": ("New game", "Nouvelle partie"),
+    "コンティニュー": ("Continue", "Continuer"),
+    "タイトルへ": ("To title", "Écran titre"),
+    "やめておく": ("Never mind", "Laisser tomber"),
+    "何もしない": ("Do nothing", "Ne rien faire"),
+    "逃げられない": ("Can't escape", "Fuite impossible"),
     "こんにちは": ("Hello", "Bonjour"),
     "セーブデータを上書きしますか": ("Overwrite the save data", "Écraser la sauvegarde"),
     "上書きしますか": ("Overwrite", "Écraser"),
@@ -202,6 +248,13 @@ def usable(text):
 # Full-line templates preserve exact amounts and avoid treating ordinary
 # dialogue as combat messages.
 MESSAGES = [
+    (r"セーブファイル\s*([0-9]+)", "Save file {}", "Sauvegarde {}"),
+    (r"ファイル\s*([0-9]+)", "File {}", "Fichier {}"),
+    (r"([0-9,]+)ゴールドを手に入れた", "Obtained {} gold", "{} pièces d’or obtenues"),
+    (r"([0-9,]+)Gを手に入れた", "Obtained {} G", "{} G obtenus"),
+    (r"([0-9,]+)の経験値を手に入れた", "Gained {} EXP", "{} points d’expérience gagnés"),
+    (r"MPが([0-9,]+)回復した", "Recovered {} MP", "{} PM récupérés"),
+    (r"あと([0-9]+)分で到着する", "Arrival in {} min", "Arrivée dans {} min"),
     (r"敵に([0-9,]+)のダメージを与えた", "Dealt {} damage to the enemy", "{} dégâts infligés à l’ennemi"),
     (r"([0-9,]+)のダメージを受けた", "Took {} damage", "{} dégâts subis"),
     (r"([0-9,]+)の経験値を獲得した", "Gained {} EXP", "{} points d’expérience gagnés"),
@@ -271,21 +324,35 @@ class Fugu:
         self.translator = ctranslate2.Translator(str(folder), device="cpu",
                                                 compute_type="int8", intra_threads=4)
 
-    def __call__(self, text):
+    def batch(self, texts):
         # This Marian conversion has add_source_eos=false.
-        tokens = self.tokenizer.encode(text, out_type=str) + ["</s>"]
-        result = self.translator.translate_batch([tokens], beam_size=3,
-            max_decoding_length=160, no_repeat_ngram_size=4)[0]
-        words = "".join(result.hypotheses[0]).replace("▁", " ").strip()
-        return words[:1].upper() + words[1:]
+        tokens = [self.tokenizer.encode(text, out_type=str) + ["</s>"] for text in texts]
+        results = self.translator.translate_batch(tokens, beam_size=3, max_batch_size=6,
+            max_decoding_length=128, no_repeat_ngram_size=4, num_hypotheses=2)
+        out = []
+        for source, result in zip(texts, results):
+            options = ["".join(words).replace("▁", " ").strip() for words in result.hypotheses]
+            best = next((v for v in options if faithful(source,v)), "")
+            out.append(best[:1].upper() + best[1:])
+        return out
+
+    def __call__(self, text):
+        return self.batch([text])[0]
 
 
 def faithful(source, result):
     if not usable(result) or re.search(r"&\s*#|<pad>|</?s>", result):
         return False
-    # Prefer the original over a mistranslated count, price, HP or timer.
+    if JP.search(result) or re.search(r"\b(\w{2,})(?:\s+\1){3,}\b", result, re.I):
+        return False
+    # A missing prohibition or inverted price can change a player's decision.
+    if re.search(r"(できません|使えない|入れない|足りません|許さない|しないで|てはいけない)[。！？]*$",source):
+        if not re.search(r"n['’]t\b|\b(no|not|cannot|never|insufficient|unable|forbidden|unavailable|impossible|interdit\w*|insuffisant\w*|pas|jamais|aucun\w*|manque|défendu|plus)\b",result,re.I):
+            return False
     def amounts(value):
-        return sorted(re.findall(r"[0-9]+", re.sub(r"(?<=\d)[,\u202f](?=\d{3}\b)", "", value)))
+        value=unicodedata.normalize("NFKC",value).replace("−","-")
+        value=re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))","",value)
+        return re.findall(r"[+-]?[0-9]+(?:[.,][0-9]+)?%?",re.sub(r"\s+%","%",value).replace(",","."))
     return amounts(source) == amounts(result)
 
 
@@ -318,11 +385,42 @@ class Translator:
         self.en = Model('ja_en')
         self.fr = Model('translate-en_fr-1_9') if french else None
         self.cached = lru_cache(512)(self.translate)
+        self.ready = {}
+
+    def many(self, texts):
+        """Decode new independent lines in one pass, reusing earlier translations."""
+        if len(texts)<2 or self.llm or not self.direct:
+            return [self.cached(t) for t in texts]
+        pending = []
+        for raw in dict.fromkeys(texts):
+            t = clean_source(raw)
+            if (t in self.ready or not JP.search(t) or lookup(t,self.french)
+                    or "、" in t or re.search(r"[。！？].",t)):
+                continue
+            if t not in pending:
+                pending.append(t)
+        if pending:
+            english = self.direct.batch(pending)
+            pairs = [(src,en) for src,en in zip(pending,english) if faithful(src,en)]
+            if self.fr and pairs:
+                pieces = [self.fr.tokenizer.encode(en,out_type=str) for _,en in pairs]
+                results = self.fr.translator.translate_batch(pieces,beam_size=2,max_batch_size=6,
+                    max_decoding_length=128,no_repeat_ngram_size=4)
+                pairs = [(src,"".join(res.hypotheses[0]).replace("▁"," ").strip())
+                         for (src,_),res in zip(pairs,results)]
+            for src,result in pairs:
+                if faithful(src,result):
+                    self.ready[src]=result
+            while len(self.ready)>512:
+                del self.ready[next(iter(self.ready))]
+        return [self.cached(t) for t in texts]
 
     def translate(self, text):
         text = clean_source(text)
         if not JP.search(text):
             return ""
+        if text in self.ready:
+            return self.ready[text]
         entry = lookup(text, self.french)
         if entry:
             return entry

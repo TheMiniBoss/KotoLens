@@ -38,7 +38,10 @@ class TestLocal(unittest.TestCase):
         layer=app.Layer()
         layer.resize(740,104)
         layer.rows=outputs[0]
-        self.assertGreater(layer.grab().toImage().pixelColor(80,48).alpha(),0)
+        img=layer.grab().toImage().convertToFormat(QImage.Format_ARGB32)
+        alpha=np.frombuffer(img.bits(),np.uint8).reshape(104,740,4)[:,:,3]
+        self.assertTrue(alpha[30:68,40:200].any())
+        self.assertFalse(alpha[:,300:].any())
         layer.hidden_text=True
         self.assertEqual(layer.grab().toImage().pixelColor(80,48).alpha(),0)
 
@@ -180,6 +183,53 @@ class TestLocal(unittest.TestCase):
         self.assertEqual(tr.cached('ありがとう！おはよう！'), 'Thank you! Good morning!')
         with patch.object(tr, 'direct', return_value='300 coins'), patch.object(tr,'en',return_value='30 coins'):
             self.assertEqual(tr.cached('30枚'), '30 coins')
+
+    def test_compact(self):
+        for base,letter in [(18,240),(238,20)]:
+            crop=np.full((42,220,3),base,np.uint8)
+            for x in range(10,215,26):
+                crop[10:30,x:x+3]=letter
+                crop[14:18,x-4:x+11]=letter
+            img=app.glyph_patch(crop,(base,)*3,(letter,)*3)
+            alpha=np.frombuffer(img.bits(),np.uint8).reshape(42,220,4)[:,:,3]
+            self.assertTrue((alpha[crop[:,:,0]==letter]==255).all())
+            self.assertLess(np.count_nonzero(alpha),alpha.size*.4)
+            self.assertEqual(alpha[0,0],0)
+            layer=app.Layer()
+            layer.resize(350,70)
+            layer.rows=[((35,12,255,54),'Save game',img,(letter,)*3)]
+            result=layer.grab().toImage().convertToFormat(QImage.Format_ARGB32)
+            painted=np.frombuffer(result.bits(),np.uint8).reshape(70,350,4)[:,:,3]
+            self.assertFalse(painted[:,255:].any())
+            self.assertFalse(painted[:,:35].any())
+            self.assertTrue(painted[20:40,52:100].any())
+
+    def test_compact_margins(self):
+        rect=app.ink_bounds((25,15,155,55),[(25,55,180,95,'次へ')],200,100,[(0,0,24,80)])
+        self.assertGreaterEqual(rect[0],24)
+        self.assertLessEqual(rect[3],55)
+
+    def test_reliability(self):
+        self.assertFalse(engine.faithful('装備できません。','You can equip this.'))
+        self.assertTrue(engine.faithful('装備できません。',"You can't equip this."))
+        self.assertFalse(engine.faithful('体力20/100','HP 100/20'))
+        self.assertFalse(engine.faithful('攻撃力-5%','Attack +5%'))
+        self.assertTrue(engine.faithful('体力50%','Santé 50 %'))
+        self.assertEqual(engine.lookup('この武器はまだ装備できません。',True),
+                         'Tu ne peux pas encore équiper cette arme.')
+
+    @unittest.skipUnless((engine.ROOT / 'fugu/model.bin').exists(), 'FuguMT optional')
+    def test_batch(self):
+        sources=['君を信じている。','戻る','君を信じている。','早く逃げろ！']
+        for french in (False,True):
+            tr=engine.Translator(french)
+            with patch.object(tr.direct,'batch',wraps=tr.direct.batch) as batch:
+                results=tr.many(sources)
+                self.assertEqual(tr.many(sources),results)
+                batch.assert_called_once_with([sources[0],sources[-1]])
+            self.assertEqual(results[0],results[2])
+            self.assertEqual(results[1],'Retour' if french else 'Back')
+            self.assertTrue(all(results))
 
     def test_french(self):
         tr=app.Translator(True)
