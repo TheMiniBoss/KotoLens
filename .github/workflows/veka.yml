@@ -20,6 +20,14 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw 'Veka setup failed' }
           Copy-Item "$dir\sdk\lib\veka.dll" .
           python veka_ui.py
+          if ($LASTEXITCODE -ne 0) { throw "Invalid view" }
+          python installer/check_panel.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: panel
+          path: panel.png
+          retention-days: 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: veka
