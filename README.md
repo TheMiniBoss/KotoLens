@@ -2,15 +2,16 @@
 
 Traducteur local de dialogues japonais pour Windows 11 x64. La traduction anglaise ou française se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## Correctif RPG Maker 0.2.1
+## [KotoLens 0.3.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.3.0)
 
-Sur KotoLens 0.2.0, ferme l’application puis lance [le correctif visuel](https://github.com/TheMiniBoss/KotoLens/releases/download/v0.2.1/KotoLens-Correctif-0.2.1.exe). Coche **RPG Maker**, choisis la zone avec **Alt + S**, trace des rectangles sur les éléments à préserver puis appuie sur **Entrée**. Les zones protégées sont fixes. Si le jeu change de position, refais la sélection.
+- Depuis 0.2.0 ou 0.2.1, ferme le programme et lance **KotoLens-Update-0.3.0.exe**.
+- Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
 
-## Version Windows 0.2.0
-
-[Téléchargements GitHub](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.2.0). Si tu as déjà KotoLens 0.1.0 ou 0.1.1, ferme le programme et utilise uniquement KotoLens-Update-0.2.0.exe. Pour une première installation, choisis KotoLens-Setup.exe.
+Le panneau [KotoLens.vk](KotoLens.vk) est rendu par [Veka](https://github.com/TheMiniBoss/Veka) en mode hôte. Le bouton **Caractères** active le masquage local des traits. Le mode **Rectangle** reste disponible pour les fonds difficiles. Active **RPG Maker** et sélectionne les zones à protéger manuellement si nécessaire. Voir le [guide](LIRE-MOI.txt).
 
 ## Lancer depuis les sources
+
+Pour l’interface Veka, copie la bibliothèque Windows x64 `sdk/lib/veka.dll` de [Veka 0.98.0-261222.4](https://github.com/TheMiniBoss/Veka/releases/tag/v0.98.0-261222.4) à côté de `KotoLens.vk`. La distribution Windows l’inclut. Sans cette bibliothèque, le panneau Qt de secours s’ouvre.
 
 Installe Python 3.12 x64 et exécute ces commandes dans PowerShell à la racine du dépôt.
 

@@ -53,12 +53,12 @@ def package(work, dist):
     runtime = source / 'runtime'
     models.mkdir(parents=True)
     dist.mkdir(exist_ok=True)
-    for name in ('app.py','engine.py','start.py','launcher.c','test_local.py',
+    for name in ('app.py','veka_ui.py','veka.dll','KotoLens.vk','engine.py','start.py','launcher.c','test_local.py',
                  'requirements.txt','Essai.html','LIRE-MOI.txt'):
         shutil.copyfile(ROOT/name, source/name)
     fetch_fugu(models/'fugu')
-    subprocess.run(['makensis', '-V2', '-DOUTPUT='+str(dist/'KotoLens-Update-0.2.0.exe'),
-                    '-DFUGU='+str(models/'fugu'), ROOT/'installer/update.nsi'], check=True)
+    subprocess.run(['makensis', '-V2', '-DOUTPUT='+str(dist/'KotoLens-Update-0.3.0.exe'),
+                    ROOT/'installer/veka.nsi'], check=True)
     for name, (url, digest) in ASSETS.items():
         path = work / name
         if not path.exists():

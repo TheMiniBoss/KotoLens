@@ -4,6 +4,7 @@ permissions:
   contents: read
 jobs:
   veka:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
@@ -26,7 +27,7 @@ jobs:
         shell: pwsh
         run: |
           curl.exe -fsSL --retry 3 https://github.com/TheMiniBoss/KotoLens/releases/download/v0.2.0/KotoLens-Win11.zip -o base.zip
-          if ((Get-FileHash base.zip).Hash -ne '35d89ceb750a6c36429dcdcdc999d60fa4568599bf5435b6518ddd78596bcb0e') { throw 'Base checksum' }
+          if ((Get-FileHash base.zip).Hash -ne '4447c4aacd838011000e71c4da646838eef5c937b62630094a2c8154ed736b2e') { throw 'Base checksum' }
           7z x base.zip -obase -bso0
           Copy-Item app.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
           Set-Location base/KotoLens
@@ -46,3 +47,56 @@ jobs:
             veka.dll
             base/KotoLens/KotoLens-Veka.png
           retention-days: 1
+  build:
+    needs: veka
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: veka
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis gcc-mingw-w64-x86-64 p7zip-full
+          python3 installer/portable.py
+          cp base/KotoLens/KotoLens-Veka.png dist/
+          cd dist
+          sha256sum KotoLens-Update-0.3.0.exe > KotoLens-Update-0.3.0.exe.sha256
+          7z x -ocheck KotoLens-Update-0.3.0.exe
+          for f in veka.dll veka_ui.py KotoLens.vk app.py engine.py; do
+            cmp "../$f" "check/$f"
+            unzip -p KotoLens-Win11.zip "KotoLens/$f" | cmp - "../$f"
+          done
+          sha256sum KotoLens-Setup.exe > KotoLens-Setup.exe.sha256
+          sha256sum KotoLens-Win11.zip > KotoLens-Win11.zip.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows
+          path: |
+            dist/KotoLens-*.exe
+            dist/KotoLens-*.zip
+            dist/KotoLens-*.sha256
+            dist/KotoLens-Veka.png
+          compression-level: 0
+          retention-days: 1
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows
+      - run: |
+          sha256sum -c KotoLens-*.sha256
+          gh release create v0.3.0 KotoLens-*.exe KotoLens-*.zip KotoLens-*.sha256 KotoLens-Veka.png --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "KotoLens 0.3.0 · Veka et affichage discret" --notes-file installer/veka.md
+        env:
+          GH_TOKEN: ${{ github.token }}
