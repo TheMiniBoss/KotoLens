@@ -14,7 +14,7 @@ actions=[]
 ui=Veka(actions.append)
 ui.model(fields())
 ui.start()
-picture=ui.draw(424,536,1.)
+picture=ui.draw(424,594,1.)
 assert picture, "Veka did not draw"
 pixels,w,h=picture
 assert len(set(pixels))>12
@@ -28,7 +28,7 @@ for y in range(20,h-15,12):
         if ui.host_needs_frame(ui.host):
             ui.draw(w,h,1.)
 print('Veka actions',set(actions))
-assert {'runLive','selectArea','language','engine','joinLines','ink','protect'}<=set(actions)
+assert {'checkUpdates','runLive','selectArea','language','engine','joinLines','ink','protect'}<=set(actions)
 ui.model(fields(language='Français',rpg=True))
 assert ui.draw(w,h,1.)
 ui.close()

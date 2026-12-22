@@ -2,10 +2,16 @@
 
 Traducteur local de dialogues japonais pour Windows 11 x64. La traduction anglaise ou française se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## [KotoLens 0.3.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.3.0)
+## [KotoLens 0.4.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.4.0)
 
-- Depuis 0.2.0 ou 0.2.1, ferme le programme et lance **KotoLens-Update-0.3.0.exe**.
+- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.4.0.exe**.
 - Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
+
+### Mises à jour intégrées
+
+Arrête la traduction avec **Alt + T** si elle est active. Clique sur **Mises à jour** dans le panneau Veka. La recherche inclut les préversions GitHub. Tu peux activer **Vérifier au démarrage** pour afficher la disponibilité des prochaines versions. Cette option est désactivée par défaut.
+
+Choisis **Télécharger**, puis **Fermer et installer**. KotoLens contrôle la taille et l’empreinte SHA-256 publiées par GitHub et ouvre l’assistant dans le dossier actuel. Les modèles sont conservés. Les exécutables ne sont pas signés.
 
 Le panneau [KotoLens.vk](KotoLens.vk) est rendu par [Veka](https://github.com/TheMiniBoss/Veka) en mode hôte. Le bouton **Caractères** active le masquage local des traits. Le mode **Rectangle** reste disponible pour les fonds difficiles. Active **RPG Maker** et sélectionne les zones à protéger manuellement si nécessaire. Voir le [guide](LIRE-MOI.txt).
 

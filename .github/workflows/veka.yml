@@ -1,4 +1,4 @@
-name: KotoLens 0.3.0
+name: KotoLens 0.4.0
 on: workflow_dispatch
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
           curl.exe -fsSL --retry 3 https://github.com/TheMiniBoss/KotoLens/releases/download/v0.2.0/KotoLens-Win11.zip -o base.zip
           if ((Get-FileHash base.zip).Hash -ne '4447c4aacd838011000e71c4da646838eef5c937b62630094a2c8154ed736b2e') { throw 'Base checksum' }
           7z x base.zip -obase -bso0
-          Copy-Item app.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
+          Copy-Item app.py,updater.py,update_ui.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
           Set-Location base/KotoLens
           .\runtime\python.exe -B check_windows.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -62,12 +62,13 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y nsis gcc-mingw-w64-x86-64 p7zip-full
+          python3 -m unittest test_updates
           python3 installer/portable.py
           cp base/KotoLens/KotoLens-Veka.png dist/
           cd dist
-          sha256sum KotoLens-Update-0.3.0.exe > KotoLens-Update-0.3.0.exe.sha256
-          7z x -ocheck KotoLens-Update-0.3.0.exe
-          for f in veka.dll veka_ui.py KotoLens.vk app.py engine.py; do
+          sha256sum KotoLens-Update-0.4.0.exe > KotoLens-Update-0.4.0.exe.sha256
+          7z x -ocheck KotoLens-Update-0.4.0.exe
+          for f in veka.dll veka_ui.py KotoLens.vk app.py engine.py updater.py update_ui.py; do
             cmp "../$f" "check/$f"
             unzip -p KotoLens-Win11.zip "KotoLens/$f" | cmp - "../$f"
           done
@@ -97,6 +98,6 @@ jobs:
           name: windows
       - run: |
           sha256sum -c KotoLens-*.sha256
-          gh release create v0.3.0 KotoLens-*.exe KotoLens-*.zip KotoLens-*.sha256 KotoLens-Veka.png --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "KotoLens 0.3.0 · Veka et affichage discret" --notes-file installer/veka.md
+          gh release create v0.4.0 KotoLens-*.exe KotoLens-*.zip KotoLens-*.sha256 KotoLens-Veka.png --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "KotoLens 0.4.0 · Mises à jour intégrées" --notes-file installer/veka.md
         env:
           GH_TOKEN: ${{ github.token }}

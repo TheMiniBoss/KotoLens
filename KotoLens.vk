@@ -7,6 +7,7 @@ view KotoLens {
     @Event joinLines
     @Event selectArea
     @Event runLive
+    @Event checkUpdates
 
     VStack(alignment: .leading, spacing: 16) {
         HStack(spacing: 12) {
@@ -51,6 +52,11 @@ view KotoLens {
             Button(model.action) { emit runLive }.buttonStyle(.prominent).disabled(model.stopping)
         }
         Text("Alt + H    Afficher ou masquer la traduction").font(.footnote).foregroundStyle(.Foreground.secondary)
+        HStack {
+            Text(model.versionLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
+            Spacer()
+            Button(model.updateLabel) { emit checkUpdates }.disabled(model.running)
+        }
     }
     .padding(24)
     .frame(maxWidth: .infinity, maxHeight: .infinity)

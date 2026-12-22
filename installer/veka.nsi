@@ -1,6 +1,6 @@
 Unicode true
 RequestExecutionLevel user
-Name "KotoLens 0.3.0"
+Name "KotoLens 0.4.0"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\KotoLens"
 CRCCheck force
@@ -26,13 +26,16 @@ Section "Correctif"
   File "../veka.dll"
   File "../KotoLens.vk"
   File "../veka_ui.py"
+  File "../updater.py"
+  File "../update_ui.py"
+  File "../test_updates.py"
   File "../app.py"
   File "../LIRE-MOI.txt"
   File "../engine.py"
   File "../test_local.py"
   ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "InstallLocation"
   StrCmp $1 $INSTDIR 0 done
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "DisplayVersion" "0.3.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "DisplayVersion" "0.4.0"
 done:
   DetailPrint "Correctif installé. Tu peux relancer KotoLens."
   Goto end
@@ -44,3 +47,14 @@ busy:
   Abort
 end:
 SectionEnd
+
+!include "FileFunc.nsh"
+Function .onInstSuccess
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/KOTOUPDATE" $1
+  IfErrors done
+  SetOutPath "$INSTDIR"
+  Exec '"$INSTDIR\KotoLens.exe"'
+done:
+FunctionEnd

@@ -1,6 +1,8 @@
 import ctypes as ct
 from ctypes import wintypes as wt
 import sys
+from updater import VERSION
+from update_ui import Updates
 import time
 import math
 import mss
@@ -482,7 +484,7 @@ class VekaPanel(QWidget):
         try:
             self.sync()
             self.ui.start()
-            self.setFixedSize(424,536)
+            self.setFixedSize(424,594)
             self.render_frame()
             if self.picture.isNull():
                 raise RuntimeError('Empty Veka surface')
@@ -496,16 +498,18 @@ class VekaPanel(QWidget):
               if p.zone else 'Sélectionne le dialogue avec Alt + S')
         self.ui.model(self.fields(p.status.text(),('Anglais','Français')[p.lang.currentIndex()],
             ('FuguMT','Argos','Ollama')[p.motor.currentIndex()],p.compact.isChecked(),
-            p.rpg.isChecked(),p.group.isChecked(),zone,bool(p.live),not p.go.isEnabled()))
+            p.rpg.isChecked(),p.group.isChecked(),zone,bool(p.live),not p.go.isEnabled(),p.update_button.text()))
 
     def dispatch(self,action):
         p=self.panel
-        if not self.ui.host or p.selector.isVisible():
+        if not self.ui.host or p.selector.isVisible() or p.updates.isVisible():
             return
         if action=='runLive' and p.go.isEnabled():
             p.toggle()
         elif p.live is None:
-            if action=='selectArea':
+            if action=='checkUpdates':
+                p.updates.present()
+            elif action=='selectArea':
                 p.select()
             elif action in ('language','engine'):
                 control=p.lang if action=='language' else p.motor
@@ -583,7 +587,7 @@ class VekaPanel(QWidget):
 class Panel(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('KotoLens 0.3.0')
+        self.setWindowTitle(f'KotoLens {VERSION}')
         self.setFixedWidth(410)
         self.zone=None
         self.exclusions=[]
@@ -640,6 +644,10 @@ class Panel(QWidget):
         hint=QLabel('Alt + H   Afficher ou masquer la traduction')
         hint.setObjectName('hint')
         layout.addWidget(hint)
+        self.update_button=QPushButton("Mises à jour")
+        layout.addWidget(self.update_button)
+        self.updates=Updates(self)
+        self.update_button.clicked.connect(self.updates.present)
         self.veka=None
         if sys.platform=='win32':
             try:
@@ -648,7 +656,7 @@ class Panel(QWidget):
                 if sys.stderr:
                     import traceback
                     traceback.print_exc()
-                self.setWindowTitle('KotoLens 0.3.0 · Interface de secours')
+                self.setWindowTitle(f'KotoLens {VERSION} · Interface de secours')
                 return
             self.veka.failed.connect(self.fallback,Qt.QueuedConnection)
             self.setFixedSize(self.veka.size())
@@ -666,7 +674,7 @@ class Panel(QWidget):
         self.veka.hide()
         self.veka.ui.close()
         self.veka=None
-        self.setWindowTitle('KotoLens 0.3.0 · Interface de secours')
+        self.setWindowTitle(f'KotoLens {VERSION} · Interface de secours')
         self.setMinimumHeight(0)
         self.setMaximumHeight(16777215)
         for i in range(self.layout().count()):
@@ -687,7 +695,7 @@ class Panel(QWidget):
         self.activateWindow()
 
     def select(self):
-        if self.live or self.selector.isVisible():
+        if self.live or self.selector.isVisible() or self.updates.isVisible():
             return
         self.hide()
         s=self.selector
@@ -709,7 +717,7 @@ class Panel(QWidget):
             self.layer.update()
 
     def toggle(self):
-        if self.selector.isVisible():
+        if self.selector.isVisible() or self.updates.isVisible():
             return
         if self.live:
             self.live.requestInterruption()
@@ -745,7 +753,7 @@ class Panel(QWidget):
         self.live.start()
 
     def settings(self,enabled):
-        for widget in (self.lang,self.motor,self.compact,self.rpg,self.pick):
+        for widget in (self.lang,self.motor,self.compact,self.rpg,self.pick,self.update_button):
             widget.setEnabled(enabled)
         self.group.setEnabled(enabled and not self.rpg.isChecked())
         self.go.setText('Démarrer     Alt + T' if enabled else 'Arrêter     Alt + T')
@@ -774,7 +782,11 @@ class Panel(QWidget):
             self.restore()
 
     def closeEvent(self,event):
-        if self.live:
+        if self.updates.task:
+            self.closing=True
+            self.updates.reject()
+            event.ignore()
+        elif self.live:
             self.closing=True
             self.toggle()
             event.ignore()

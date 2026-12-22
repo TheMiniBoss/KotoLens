@@ -1,4 +1,4 @@
-KotoLens 0.3.0 • Windows 11 x64 • Version expérimentale
+KotoLens 0.4.0 • Windows 11 x64 • Version expérimentale
 
 Extrais tout le ZIP dans un dossier court, par exemple C:\Jeux\KotoLens.
 Ouvre Essai.html dans ton navigateur, puis KotoLens.exe. Le lanceur non signé
@@ -99,3 +99,12 @@ https://github.com/TheMiniBoss/Veka/releases/tag/v0.98.0-261222.4
 Le mode hôte Veka fournit les contrôles du panneau. Qt gère la fenêtre, les
 raccourcis et la superposition. Un panneau de secours est disponible si le
 moteur de rendu de Veka ne peut pas démarrer.
+
+Mises à jour
+Arrête la traduction si nécessaire (Alt + T), puis clique sur Mises à jour.
+La recherche contacte GitHub et inclut les préversions. La vérification
+au démarrage est facultative et désactivée par défaut. Aucune capture
+ni aucun texte du jeu ne sont envoyés pour vérifier les mises à jour.
+Choisis Télécharger puis Fermer et installer. Après le contrôle SHA-256,
+confirme le dossier de KotoLens.exe dans l’assistant. Les modèles restent
+en place. Les exécutables Windows ne sont pas signés.

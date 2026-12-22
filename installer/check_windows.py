@@ -25,6 +25,14 @@ assert panel.lang.currentIndex()==1, 'No language callback'
 print('Veka control changed the language to French')
 QTest.qWait(120)
 assert view.ui.previous['languageLabel']=='Français'
+with patch('updater.check',return_value=None):
+    view.dispatch('checkUpdates')
+    for _ in range(100):
+        QTest.qWait(20)
+        if not panel.updates.task:
+            break
+    assert panel.updates.isVisible() and 'à jour.' in panel.updates.message.text()
+    panel.updates.reject()
 reader=app.Reader()
 tr=app.Translator()
 assert tr.direct is not None

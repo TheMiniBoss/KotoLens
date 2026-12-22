@@ -2,6 +2,7 @@
 import ctypes as c
 from pathlib import Path
 import time
+from updater import VERSION
 
 ROOT=Path(__file__).resolve().parent
 P,S,I,F,U=c.c_void_p,c.c_char_p,c.c_int32,c.c_float,c.c_uint32
@@ -92,8 +93,8 @@ class Veka:
 
 
 def fields(status='Prêt',language='Anglais',engine='FuguMT',compact=True,rpg=False,group=True,
-           zone='Sélectionne la zone de dialogue',running=False,stopping=False):
-    return dict(status=status,languageLabel=language,engineLabel=engine,
+           zone='Sélectionne la zone de dialogue',running=False,stopping=False,updates='Mises à jour'):
+    return dict(updateLabel=updates,versionLabel='v'+VERSION,status=status,languageLabel=language,engineLabel=engine,
                 inkLabel='Caractères' if compact else 'Rectangle',
                 protectLabel='Activé' if rpg else 'Désactivé',
                 joinLabel='Oui' if group and not rpg else 'Non',
