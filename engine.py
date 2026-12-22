@@ -4,6 +4,7 @@ import http.client
 import json
 import re
 import sys
+import unicodedata
 import cv2
 import numpy as np
 import onnxruntime as ort
@@ -79,17 +80,137 @@ class Reader:
         return lines or self.scan(frame,True)
 
 
+# Reject whole results with unresolved tokens, including tokens split by OCR.
+UNKNOWN = re.compile(r"(?:<|\[|&lt;)\s*u\s*n\s*k(?:nown)?\s*(?:>|\]|&gt;)|\ufffd|⁇", re.I)
+DECORATION = re.compile(r"[\u2600-\u27bf\ufe0e\ufe0f\u200b-\u200d\U0001f300-\U0001faff]+")
+EDGE = " \t\n「」『』【】\"♪♫★☆◆◇▼▶▷▲«»"
+GLOSSARY = {
+    "はい": ("Yes", "Oui"),
+    "いいえ": ("No", "Non"),
+    "決定": ("Confirm", "Confirmer"),
+    "確認": ("Confirm", "Confirmer"),
+    "選択": ("Select", "Sélectionner"),
+    "キャンセル": ("Cancel", "Annuler"),
+    "戻る": ("Back", "Retour"),
+    "閉じる": ("Close", "Fermer"),
+    "開く": ("Open", "Ouvrir"),
+    "次へ": ("Next", "Suivant"),
+    "前へ": ("Previous", "Précédent"),
+    "設定": ("Settings", "Paramètres"),
+    "オプション": ("Options", "Options"),
+    "環境設定": ("Preferences", "Préférences"),
+    "音量": ("Volume", "Volume"),
+    "言語": ("Language", "Langue"),
+    "メニュー": ("Menu", "Menu"),
+    "タイトルに戻る": ("Return to title", "Retour au titre"),
+    "スタート": ("Start", "Démarrer"),
+    "開始": ("Start", "Démarrer"),
+    "新しいゲーム": ("New game", "Nouvelle partie"),
+    "はじめから": ("New game", "Nouvelle partie"),
+    "最初から": ("New game", "Nouvelle partie"),
+    "続きから": ("Continue", "Continuer"),
+    "つづきから": ("Continue", "Continuer"),
+    "続ける": ("Continue", "Continuer"),
+    "再開": ("Resume", "Reprendre"),
+    "セーブ": ("Save", "Sauvegarder"),
+    "保存": ("Save", "Sauvegarder"),
+    "ロード": ("Load", "Charger"),
+    "読み込む": ("Load", "Charger"),
+    "削除": ("Delete", "Supprimer"),
+    "スキップ": ("Skip", "Passer"),
+    "終了": ("Quit", "Quitter"),
+    "やめる": ("Quit", "Quitter"),
+    "ゲーム終了": ("Quit game", "Quitter le jeu"),
+    "ゲームを終了しますか": ("Quit the game", "Quitter le jeu"),
+    "攻撃": ("Attack", "Attaquer"),
+    "防御": ("Defend", "Défendre"),
+    "逃げる": ("Flee", "Fuir"),
+    "戦う": ("Fight", "Combattre"),
+    "魔法": ("Magic", "Magie"),
+    "移動": ("Move", "Se déplacer"),
+    "装備": ("Equipment", "Équipement"),
+    "剣を装備する": ("Equip the sword", "Équiper l’épée"),
+    "スキル": ("Skills", "Compétences"),
+    "アイテム": ("Items", "Objets"),
+    "持ち物": ("Inventory", "Inventaire"),
+    "道具": ("Items", "Objets"),
+    "使う": ("Use", "Utiliser"),
+    "調べる": ("Examine", "Examiner"),
+    "買う": ("Buy", "Acheter"),
+    "売る": ("Sell", "Vendre"),
+    "話す": ("Talk", "Parler"),
+    "休む": ("Rest", "Se reposer"),
+    "主人公": ("Protagonist", "Personnage principal"),
+    "地図": ("Map", "Carte"),
+    "ありがとう": ("Thank you", "Merci"),
+    "ありがとうございます": ("Thank you", "Merci beaucoup"),
+    "おはよう": ("Good morning", "Bonjour"),
+    "おはようございます": ("Good morning", "Bonjour"),
+    "お疲れ様": ("Good work", "Bon travail"),
+    "どうしたの": ("What's wrong", "Qu’est-ce qui se passe"),
+    "ごめん": ("Sorry", "Pardon"),
+    "助けて": ("Help me", "Au secours"),
+    "誰だ": ("Who are you", "Qui es-tu"),
+    "お前は誰だ": ("Who are you", "Qui es-tu"),
+}
+
+
+def clean_source(text):
+    text = unicodedata.normalize("NFKC", text.replace("⁇", " "))
+    text = DECORATION.sub("", UNKNOWN.sub(" ", text)).strip(EDGE)
+    text = text.replace("!", "！").replace("?", "？")
+    return re.sub(r"(?<=[ぁ-ヿ一-鿿])\s+(?=[ぁ-ヿ一-鿿])", "", text)
+
+
+def usable(text):
+    return (any(c.isalnum() for c in text)
+            and not UNKNOWN.search(text)
+            and not UNKNOWN.search(unicodedata.normalize("NFKC", text)))
+
+
+def lookup(text, french):
+    text = unicodedata.normalize("NFKC", text)
+    key = text.rstrip(".。!?").strip()
+    if key not in GLOSSARY:
+        return ""
+    suffix = text[len(key):].strip().replace("。", ".")
+    if french and suffix.startswith(("!", "?")):
+        suffix = " " + suffix
+    return GLOSSARY[key][int(french)] + suffix
+
+
 class Model:
     def __init__(self, path):
         self.tokenizer = sp.SentencePieceProcessor(model_file=str(ROOT/path/'sentencepiece.model'))
         self.translator = ctranslate2.Translator(str(ROOT/path/'model'),device="cpu",
                                                 compute_type="int8",intra_threads=4)
 
-    def __call__(self, text):
-        pieces = self.tokenizer.encode(text,out_type=str)
-        result = self.translator.translate_batch([pieces],beam_size=2,max_decoding_length=128,
+    def decode(self, pieces):
+        result = self.translator.translate_batch([pieces], beam_size=2, max_decoding_length=128,
                                                  no_repeat_ngram_size=4)[0]
         return "".join(result.hypotheses[0]).replace("▁", " ").strip()
+
+    def __call__(self, text):
+        pieces = self.tokenizer.encode(text, out_type=str)
+        if not pieces:
+            return ""
+        result = self.decode(pieces)
+        if usable(result):
+            return result
+        # The Japanese model is sensitive to SentencePiece's initial space.
+        # Retry with a different segmentation only when the first pass failed.
+        if JP.search(text) and pieces[0].startswith("▁"):
+            alt = pieces[1:] if pieces[0] == "▁" else ["▁", pieces[0][1:], *pieces[1:]]
+            if alt and all(self.tokenizer.piece_to_id(p) != self.tokenizer.unk_id() for p in alt):
+                result = self.decode(alt)
+                if usable(result):
+                    return result
+        if not text.endswith((".", "。", "!", "?", "！", "？")):
+            ending = "。" if JP.search(text) else "."
+            result = self.decode(self.tokenizer.encode(text + ending, out_type=str))
+            if usable(result):
+                return result.removesuffix(".")
+        return ""
 
 
 def ollama(text, lang):
@@ -117,16 +238,33 @@ class Translator:
         self.cached = lru_cache(512)(self.translate)
 
     def translate(self, text):
+        text = clean_source(text)
+        if not JP.search(text):
+            return ""
+        entry = lookup(text, self.french)
+        if entry:
+            return entry
         if self.llm:
             try:
                 result = ollama(text,'French' if self.french else 'English')
-                if result:
+                if usable(result):
                     return result
             except (OSError,ValueError,KeyError,http.client.HTTPException):
-                pass
-            self.llm = False
+                self.llm = False
         english = self.en(text)
-        return self.fr(english) if self.fr and english else english
+        prefix = ""
+        if not usable(english):
+            # Preserve a short unrecognized form of address verbatim.
+            name, sep, sentence = text.partition("、")
+            if not (sep and 1 <= len(name) <= 6 and JP.search(sentence)
+                    and self.en.tokenizer.unk_id() in self.en.tokenizer.encode(name)):
+                return ""
+            prefix = name + ", "
+            english = self.en(sentence)
+            if not usable(english):
+                return ""
+        result = self.fr(english) if self.fr else english
+        return prefix + result if usable(result) else ""
 
 
 def palette(img):

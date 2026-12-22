@@ -4,6 +4,7 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 import unittest
 from unittest.mock import patch
 import app
+import engine
 from app import QApplication, QPainter, QColor, QFont, np
 from PySide6.QtGui import QImage
 
@@ -40,6 +41,37 @@ class TestLocal(unittest.TestCase):
         self.assertGreater(layer.grab().toImage().pixelColor(80,48).alpha(),0)
         layer.hidden_text=True
         self.assertEqual(layer.grab().toImage().pixelColor(80,48).alpha(),0)
+
+    def test_game_text(self):
+        en, fr = app.Translator(), app.Translator(True)
+        for text, expected, french in [
+            ('「ありがとう♡」', 'Thank you', 'Merci'),
+            ('セーブ', 'Save', 'Sauvegarder'),
+            ('設 定', 'Settings', 'Paramètres'),
+            ('ｷｬﾝｾﾙ', 'Cancel', 'Annuler'),
+            ('🗡️剣を装備する', 'Equip the sword', 'Équiper l’épée'),
+            ('<unk>はい', 'Yes', 'Oui'),
+            ('続きから', 'Continue', 'Continuer'),
+        ]:
+            self.assertEqual(en.cached(text), expected)
+            self.assertEqual(fr.cached(text), french)
+        for text in ['<unk>', '……', '【UNK】', '�']:
+            self.assertEqual(en.cached(text), '')
+
+    def test_failed_decoding(self):
+        tr = app.Translator(True, True)
+        with patch('engine.ollama',return_value='Test <UNK>'), \
+                patch.object(tr.en,'decode',return_value='Bad <unk>'), \
+                patch.object(tr,'fr') as french:
+            self.assertEqual(tr.translate('あの町に行こう'), '')
+            french.assert_not_called()
+        for bad in ['<unk>', 'Hello < UNK >', '[UNK]', 'a�b', '&lt;unk&gt;', '＜ｕｎｋ＞']:
+            self.assertFalse(engine.usable(bad))
+
+    def test_retry(self):
+        model = app.Translator().en
+        with patch.object(model,'decode',side_effect=['<unk>', 'Thank you']):
+            self.assertEqual(model('ありがとう'), 'Thank you')
 
     def test_french(self):
         tr=app.Translator(True)
