@@ -1,15 +1,22 @@
-// The Python host publishes an immutable record after each action.
 view KotoLens {
-    @Event language
-    @Event engine
-    @Event ink
+    @State var src = "ja"
+    @State var dst = "en"
+    @State var saved = ""
+    @State var motor = "auto"
+    @State var mask = "ink"
+    @State var rpg = false
+    @State var joined = true
+    @Event source(String)
+    @Event language(String)
+    @Event engine(String)
+    @Event ink(String)
     @Event protect
     @Event joinLines
     @Event selectArea
     @Event runLive
     @Event checkUpdates
 
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 14) {
         HStack(spacing: 12) {
             Image(systemName: "character.bubble").font(.title).foregroundStyle(.Tint)
             Text("KotoLens").font(.title)
@@ -18,32 +25,66 @@ view KotoLens {
         }
         Text(model.status).font(.subheadline).foregroundStyle(.Foreground.secondary)
         Divider()
-        HStack {
-            Text("Japonais →")
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Source").font(.footnote).foregroundStyle(.Foreground.secondary)
+                Picker("", selection: $src) {
+                    Text("Japonais").tag("ja")
+                    Text("Anglais").tag("en")
+                    Text("Français").tag("fr")
+                    Text("Espagnol").tag("es")
+                    Text("Allemand").tag("de")
+                    Text("Italien").tag("it")
+                    Text("Portugais").tag("pt")
+                }
+                .pickerStyle(.menu)
+                .disabled(model.running)
+                .onChange(of: src) { choice in emit source(choice) }
+            }
             Spacer()
-            Button(model.languageLabel) { emit language }.disabled(model.running)
-        }
-        HStack {
-            Text("Moteur")
+            Button("Inverser") {
+                saved = src
+                src = dst
+                dst = saved
+            }.disabled(model.running)
             Spacer()
-            Button(model.engineLabel) { emit engine }.disabled(model.running)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Traduction").font(.footnote).foregroundStyle(.Foreground.secondary)
+                Picker("", selection: $dst) {
+                    Text("Japonais").tag("ja")
+                    Text("Anglais").tag("en")
+                    Text("Français").tag("fr")
+                    Text("Espagnol").tag("es")
+                    Text("Allemand").tag("de")
+                    Text("Italien").tag("it")
+                    Text("Portugais").tag("pt")
+                }
+                .pickerStyle(.menu)
+                .disabled(model.running)
+                .onChange(of: dst) { choice in emit language(choice) }
+            }
         }
+        Picker("Moteur", selection: $motor) {
+            Text("Auto").tag("auto")
+            Text("Argos").tag("argos")
+            Text("Ollama").tag("ollama")
+        }
+        .disabled(model.running)
+        .onChange(of: motor) { choice in emit engine(choice) }
+        Text(model.routeLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
         Divider()
-        HStack {
-            Text("Masquage")
-            Spacer()
-            Button(model.inkLabel) { emit ink }.disabled(model.running)
+        Picker("Masquage", selection: $mask) {
+            Text("Caractères").tag("ink")
+            Text("Rectangle").tag("box")
         }
-        HStack {
-            Text("Mode RPG Maker")
-            Spacer()
-            Button(model.protectLabel) { emit protect }.disabled(model.running)
-        }
-        HStack {
-            Text("Relier les lignes")
-            Spacer()
-            Button(model.joinLabel) { emit joinLines }.disabled(model.lockJoin)
-        }
+        .disabled(model.running)
+        .onChange(of: mask) { choice in emit ink(choice) }
+        Toggle("Mode RPG Maker", isOn: $rpg)
+            .disabled(model.running)
+            .onChange(of: rpg) { choice in emit protect }
+        Toggle("Relier les lignes", isOn: $joined)
+            .disabled(model.lockJoin)
+            .onChange(of: joined) { choice in emit joinLines }
         Divider()
         Text(model.zone).font(.footnote).foregroundStyle(.Foreground.secondary)
         HStack(spacing: 12) {

@@ -15,7 +15,7 @@ class Event(c.Structure):
 
 
 class Veka:
-    def __init__(self,emit):
+    def __init__(self,emit,view="KotoLens",initial=None):
         dll=c.CDLL(str(ROOT/'veka.dll'))
         def bind(name,ret,*args):
             fn=getattr(dll,'veka_'+name)
@@ -31,6 +31,8 @@ class Veka:
         bind('vk_on_event',I,P,Callback,P)
         bind('data_string',P,S)
         bind('data_bool',P,c.c_bool)
+        bind('data_float',P,c.c_double)
+        bind('data_text',c.c_size_t,P,P,c.c_size_t)
         bind('data_record',P)
         bind('data_set',I,P,S,P)
         bind('host_new_vk',P,P,P,S)
@@ -40,10 +42,23 @@ class Veka:
         bind('host_needs_frame',I,P)
         bind('host_render_rgba',I,P,c.c_double,P,c.c_size_t,c.POINTER(U),c.POINTER(U))
         self.host=None
-        self.vk=self.vk_load((ROOT/'KotoLens.vk').read_bytes())
+        self.view=view.encode()
+        source=(ROOT/(view+'.vk')).read_text(encoding="utf-8")
+        for key,value in (initial or {}).items():
+            import re
+            if re.fullmatch('[a-z]+',value):
+                source=re.sub(r'(@State var '+key+r' = ).*',lambda m:m[1]+value if value in ('true','false') else m[1]+'"'+value+'"',source)
+        self.vk=self.vk_load(source.encode())
         if not self.vk:
             self.error()
-        self.callback=Callback(lambda view,event,value,user: emit(event.decode('utf-8')))
+        def receive(view,event,value,user):
+            name=event.decode()
+            if name in ('source','language','engine','ink') and value:
+                buf=c.create_string_buffer(64)
+                self.data_text(value,buf,len(buf))
+                name+=':'+buf.value.decode()
+            emit(name)
+        self.callback=Callback(receive)
         if self.vk_on_event(self.vk,self.callback,None)<0:
             self.error()
         self.previous=None
@@ -56,7 +71,7 @@ class Veka:
             return
         data=self.data_record()
         for key,value in fields.items():
-            item=self.data_bool(value) if isinstance(value,bool) else self.data_string(value.encode())
+            item=self.data_bool(value) if isinstance(value,bool) else self.data_float(value) if isinstance(value,float) else self.data_string(value.encode())
             if self.data_set(data,key.encode(),item)<0:
                 self.error()
         if self.vk_set_model(self.vk,data)<0:
@@ -64,7 +79,7 @@ class Veka:
         self.previous=fields
 
     def start(self):
-        self.host=self.host_new_vk(None,self.vk,b'KotoLens')
+        self.host=self.host_new_vk(None,self.vk,self.view)
         if not self.host:
             self.error()
         self.size=None
@@ -92,12 +107,9 @@ class Veka:
             self.vk=None
 
 
-def fields(status='Prêt',language='Anglais',engine='FuguMT',compact=True,rpg=False,group=True,
+def fields(status='Prêt',route='FuguMT · Japonais → Anglais',rpg=False,
            zone='Sélectionne la zone de dialogue',running=False,stopping=False,updates='Mises à jour'):
-    return dict(updateLabel=updates,versionLabel='v'+VERSION,status=status,languageLabel=language,engineLabel=engine,
-                inkLabel='Caractères' if compact else 'Rectangle',
-                protectLabel='Activé' if rpg else 'Désactivé',
-                joinLabel='Oui' if group and not rpg else 'Non',
+    return dict(updateLabel=updates,versionLabel='v'+VERSION,status=status,routeLabel=route,
                 zone=zone,action='Arrêter   Alt + T' if running else 'Démarrer   Alt + T',
                 running=running,stopping=stopping,lockJoin=running or rpg)
 

@@ -15,16 +15,16 @@ assert panel.veka is not None, 'Veka fallback in use'
 view=panel.veka
 assert not view.picture.isNull()
 assert panel.grab().save('KotoLens-Veka.png')
-# Hit the language control through Qt -> Veka -> Python.
-for y in range(25,252,10):
-    QTest.mouseClick(view,Qt.LeftButton,pos=QPoint(350,y))
-    qt.processEvents()
-    if panel.lang.currentIndex()==1:
+# Activate the swap control via Qt -> Veka -> Python.
+for y in range(90,210,8):
+    QTest.mouseClick(view,Qt.LeftButton,pos=QPoint(230,y))
+    QTest.qWait(70)
+    if panel.source.currentData()=='en':
         break
-assert panel.lang.currentIndex()==1, 'No language callback'
-print('Veka control changed the language to French')
-QTest.qWait(120)
-assert view.ui.previous['languageLabel']=='Français'
+print("Swap",panel.route_label())
+assert (panel.source.currentData(),panel.lang.currentData())==('en','ja')
+assert app.Reader('en').rec is not None
+assert 'porte' in app.translator_for('en','fr').cached('Open the door!').lower()
 with patch('updater.check',return_value=None):
     view.dispatch('checkUpdates')
     for _ in range(100):
@@ -32,7 +32,11 @@ with patch('updater.check',return_value=None):
         if not panel.updates.task:
             break
     assert panel.updates.isVisible() and 'à jour.' in panel.updates.message.text()
-    panel.updates.reject()
+    assert panel.updates.veka is not None
+    QTest.qWait(150)
+    assert panel.updates.grab().save("KotoLens-Updates.png")
+    panel.updates.veka.dispatch('dismiss')
+    assert not panel.updates.isVisible()
 reader=app.Reader()
 tr=app.Translator()
 assert tr.direct is not None

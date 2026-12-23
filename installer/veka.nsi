@@ -1,6 +1,6 @@
 Unicode true
 RequestExecutionLevel user
-Name "KotoLens 0.4.0"
+Name "KotoLens 0.5.0"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\KotoLens"
 CRCCheck force
@@ -25,6 +25,11 @@ Section "Correctif"
   SetOverwrite on
   File "../veka.dll"
   File "../KotoLens.vk"
+  File "../Updates.vk"
+  File "../languages.py"
+  SetOutPath "$INSTDIR\models"
+  File "${LATIN}"
+  SetOutPath "$INSTDIR"
   File "../veka_ui.py"
   File "../updater.py"
   File "../update_ui.py"
@@ -35,7 +40,7 @@ Section "Correctif"
   File "../test_local.py"
   ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "InstallLocation"
   StrCmp $1 $INSTDIR 0 done
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "DisplayVersion" "0.4.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "DisplayVersion" "0.5.0"
 done:
   DetailPrint "Correctif installé. Tu peux relancer KotoLens."
   Goto end

@@ -1,0 +1,39 @@
+view Updates {
+    @State var startup = false
+    @Event autoCheck
+    @Event advance
+    @Event dismiss
+    @Event notes
+
+    VStack(alignment: .leading, spacing: 16) {
+        Text("Mises à jour").font(.title)
+        Text(model.installed).font(.subheadline).foregroundStyle(.Foreground.secondary)
+        Divider()
+        Text(model.message)
+        if model.checking {
+            ProgressView()
+        }
+        if model.downloading {
+            ProgressView(model.percent, value: model.fraction, total: 1.0)
+        }
+        if model.available {
+            Text(model.fileLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
+        }
+        Button("Versions et notes sur GitHub") { emit notes }.buttonStyle(.plain)
+        Spacer()
+        Divider()
+        Toggle("Vérifier au démarrage", isOn: $startup)
+            .onChange(of: startup) { choice in emit autoCheck }
+        Text("La recherche inclut les préversions.").font(.footnote).foregroundStyle(.Foreground.secondary)
+        HStack {
+            Button(model.cancel) { emit dismiss }.disabled(model.aborting)
+            Spacer()
+            if model.ready {
+                Button(model.action) { emit advance }.buttonStyle(.prominent)
+            }
+        }
+    }
+    .padding(24)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.WindowBackground)
+}

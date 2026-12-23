@@ -1,11 +1,20 @@
 # KotoLens
 
-Traducteur local de dialogues japonais pour Windows 11 x64. La traduction anglaise ou française se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
+Traducteur local de dialogues pour Windows 11 x64. La traduction se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## [KotoLens 0.4.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.4.0)
+## [KotoLens 0.5.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.5.0)
 
-- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.4.0.exe**.
+- Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
+- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.5.0.exe**.
 - Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
+
+### Langues et interface
+
+Choisis la source et la traduction dans les deux menus Veka. **Inverser** échange les langues. La dernière paire valide est mémorisée. Les sept langues sont le japonais, l’anglais, le français, l’espagnol, l’allemand, l’italien et le portugais.
+
+Le mode **Auto** utilise FuguMT pour le japonais vers l’anglais et Argos pour les autres étapes. Le passage par l’anglais peut réduire la précision. Japonais → anglais, japonais → français et anglais → français fonctionnent immédiatement. Pour les autres paires, accepte le téléchargement des modèles Argos à la première utilisation. Ils restent dans `%LOCALAPPDATA%\KotoLens\languages` après désinstallation. Seuls les modèles sont téléchargés, aucun texte du jeu n’est envoyé.
+
+Le moteur et le masquage se règlent par segments. La fenêtre des mises à jour est désormais rendue par Veka.
 
 ### Mises à jour intégrées
 

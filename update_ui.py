@@ -3,7 +3,7 @@ from urllib.error import HTTPError
 from PySide6.QtCore import QSettings, QThread, QTimer, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtCore import QUrl
-from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QProgressBar, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QWidget, QCheckBox, QDialog, QLabel, QProgressBar, QPushButton, QVBoxLayout
 import updater
 
 
@@ -48,7 +48,12 @@ class Updates(QDialog):
         if previous:
             updater.cleanup_previous(previous)
             self.settings.remove("updates/previous")
-        layout = QVBoxLayout(self)
+        self.veka = None
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0,0,0,0)
+        self.controls = QWidget()
+        outer.addWidget(self.controls)
+        layout = QVBoxLayout(self.controls)
         layout.setContentsMargins(22,22,22,22)
         layout.setSpacing(12)
         title = QLabel("KotoLens  " + updater.VERSION)
@@ -68,7 +73,7 @@ class Updates(QDialog):
         self.primary.setObjectName("main")
         self.primary.clicked.connect(self.advance)
         layout.addWidget(self.primary)
-        notes = QPushButton("Voir les versions sur GitHub")
+        self.notes = notes = QPushButton("Voir les versions sur GitHub")
         notes.clicked.connect(lambda:QDesktopServices.openUrl(QUrl(updater.RELEASES)))
         layout.addWidget(notes)
         self.cancel = QPushButton("Fermer")
@@ -76,6 +81,28 @@ class Updates(QDialog):
         layout.addWidget(self.cancel)
         if self.auto.isChecked():
             QTimer.singleShot(1500,self.startup)
+
+    def use_veka(self, view):
+        try:
+            self.veka = view(self)
+        except (RuntimeError, ValueError, OSError, AttributeError):
+            return
+        self.veka.failed.connect(self.fallback)
+        self.controls.hide()
+        self.layout().addWidget(self.veka)
+        self.setFixedSize(self.veka.size())
+        self.veka.show()
+        QApplication.instance().aboutToQuit.connect(self.veka.ui.close)
+
+    def fallback(self):
+        if self.veka:
+            self.veka.hide()
+            self.veka.ui.close()
+            self.veka = None
+            self.controls.show()
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(16777215)
+            self.adjustSize()
 
     def startup(self):
         if not self.panel.live and self.auto.isChecked() and not self.isVisible() and not self.task and not self.release:
@@ -85,6 +112,8 @@ class Updates(QDialog):
         if self.panel.live or self.panel.closing:
             return
         self.open()
+        if self.veka:
+            self.veka.tick()
         if not self.task and not self.release:
             self.advance()
 
@@ -139,6 +168,7 @@ class Updates(QDialog):
             self.file = task.result
             self.message.setText("Empreinte SHA-256 vérifiée. KotoLens va se fermer et ouvrir l’assistant de mise à jour. Les modèles seront conservés.")
             self.primary.setText("Fermer et installer")
+            self.cancel.setText("Plus tard")
         elif task.result:
             self.release = task.result
             channel = "Préversion" if self.release.preview else "Version"
@@ -160,4 +190,6 @@ class Updates(QDialog):
             updater.cleanup(self.file)
             self.file = None
             self.primary.setText("Télécharger à nouveau")
+            self.message.setText("Installation reportée. Relance le téléchargement quand tu veux.")
+            self.cancel.setText("Fermer")
         super().reject()

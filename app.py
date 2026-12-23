@@ -2,6 +2,9 @@ import ctypes as ct
 from ctypes import wintypes as wt
 import sys
 from updater import VERSION
+import languages as langs
+from PySide6.QtCore import QSettings
+from engine import translator_for
 from update_ui import Updates
 import time
 import math
@@ -159,7 +162,7 @@ def safe_lines(lines, masks):
     return result
 
 
-def paragraphs(lines):
+def paragraphs(lines,source='ja'):
     """Join aligned wrapped dialogue, leaving menu labels and columns separate."""
     groups = []
     for line in sorted(lines, key=lambda a: (a[1], a[0])):
@@ -169,7 +172,7 @@ def paragraphs(lines):
             h = bottom-top
             if (0.72*h <= b-y <= 1.35*h and -.25*h <= y-bottom <= .7*h
                     and abs(x-left) <= h and right-left >= 5*h
-                    and not previous.endswith(tuple("。！？!?」』:："))
+                    and not previous.endswith(tuple("。！？!?」』:：."))
                     and clean_source(previous) not in GLOSSARY
                     and clean_source(word) not in GLOSSARY):
                 groups[-1].append(line)
@@ -178,7 +181,7 @@ def paragraphs(lines):
     result = []
     for group in groups:
         left,top,right,bottom,text = zip(*group)
-        result.append((min(left),min(top),max(right),max(bottom),''.join(text)))
+        result.append((min(left),min(top),max(right),max(bottom),('' if source=='ja' else ' ').join(text)))
     return result
 
 
@@ -370,9 +373,12 @@ def current_rows(rows, before, after):
 class Live(QThread):
     output=Signal(list,str)
     failed=Signal(str)
+    prepared=Signal()
+    progress=Signal(str)
 
-    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True):
+    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True,source="ja",target=None,packs=()):
         super().__init__()
+        self.source,self.target,self.packs=source,target,packs
         self.precise=precise
         self.rpg=rpg
         self.masks=masks
@@ -381,8 +387,17 @@ class Live(QThread):
 
     def run(self):
         try:
-            reader=Reader()
-            tr=Translator(self.fr,self.llm,self.precise)
+            for i,pair in enumerate(self.packs,1):
+                try:
+                    langs.install(pair,lambda n:self.progress.emit(f'Modèle {i}/{len(self.packs)}   ·   {n} %'),self.isInterruptionRequested)
+                except InterruptedError:
+                    return
+            if self.isInterruptionRequested():
+                return
+            self.prepared.emit()
+            reader=Reader(self.source)
+            tr=(translator_for(self.source,self.target,self.llm,self.precise) if self.target
+                else Translator(self.fr,self.llm,self.precise))
             last=[]
             previous=None
             last_gray=None
@@ -407,7 +422,7 @@ class Live(QThread):
                     if self.rpg:
                         lines=safe_lines(lines,self.masks)
                     elif self.group:
-                        lines=paragraphs(lines)
+                        lines=paragraphs(lines,self.source)
                     rows=[]
                     translations = (tr.many([line[-1] for line in lines]) if len(lines)>1
                                     else [tr.cached(line[-1]) for line in lines])
@@ -442,7 +457,7 @@ class Live(QThread):
                     last=rows
                     elapsed=round((time.perf_counter()-start)*1000)
                     name='Ollama' if tr.llm else ('FuguMT' if tr.direct else 'Argos')
-                    state=f'{name}   ·   {elapsed} ms' if rows else 'En attente de texte japonais'
+                    state=f'{name}   ·   {elapsed} ms' if rows else 'En attente de texte · '+langs.NAMES[self.source]
                     self.output.emit(rows,state)
                     self.msleep(max(1,38-elapsed))
         except Exception as exc:
@@ -465,6 +480,12 @@ class Keys(QAbstractNativeEventFilter):
 
 
 class VekaPanel(QWidget):
+    view="KotoLens"
+    dimensions=(460,620)
+
+    def initial(self):
+        return dict(src=self.panel.source.currentData(),dst=self.panel.lang.currentData())
+
     action=Signal(str)
     failed=Signal()
 
@@ -478,13 +499,13 @@ class VekaPanel(QWidget):
         self.action.connect(self.dispatch,Qt.QueuedConnection)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.ui=Veka(self.action.emit)
+        self.ui=Veka(self.action.emit,self.view,self.initial())
         self.picture=QImage()
         self.timer.timeout.connect(self.tick)
         try:
             self.sync()
             self.ui.start()
-            self.setFixedSize(424,594)
+            self.setFixedSize(*self.dimensions)
             self.render_frame()
             if self.picture.isNull():
                 raise RuntimeError('Empty Veka surface')
@@ -496,9 +517,8 @@ class VekaPanel(QWidget):
         p=self.panel
         zone=(f'{p.zone.width()} × {p.zone.height()}   ·   {len(p.exclusions)} zone(s) protégée(s)'
               if p.zone else 'Sélectionne le dialogue avec Alt + S')
-        self.ui.model(self.fields(p.status.text(),('Anglais','Français')[p.lang.currentIndex()],
-            ('FuguMT','Argos','Ollama')[p.motor.currentIndex()],p.compact.isChecked(),
-            p.rpg.isChecked(),p.group.isChecked(),zone,bool(p.live),not p.go.isEnabled(),p.update_button.text()))
+        self.ui.model(self.fields(p.status.text(),p.route_label(),
+            p.rpg.isChecked(),zone,bool(p.live),not p.go.isEnabled(),p.update_button.text()))
 
     def dispatch(self,action):
         p=self.panel
@@ -511,11 +531,17 @@ class VekaPanel(QWidget):
                 p.updates.present()
             elif action=='selectArea':
                 p.select()
-            elif action in ('language','engine'):
-                control=p.lang if action=='language' else p.motor
-                control.setCurrentIndex((control.currentIndex()+1)%control.count())
+            elif ':' in action:
+                key,value=action.split(':',1)
+                if key in ('source','language') and value in langs.NAMES:
+                    control=p.source if key=='source' else p.lang
+                    control.setCurrentIndex(control.findData(value))
+                elif key=='engine' and value in ('auto','argos','ollama'):
+                    p.motor.setCurrentIndex(('auto','argos','ollama').index(value))
+                elif key=='ink':
+                    p.compact.setChecked(value=='ink')
             else:
-                check={'ink':p.compact,'protect':p.rpg,'joinLines':p.group}.get(action)
+                check={'protect':p.rpg,'joinLines':p.group}.get(action)
                 if check and check.isEnabled():
                     check.toggle()
         self.tick()
@@ -584,6 +610,42 @@ class VekaPanel(QWidget):
         return super().event(e)
 
 
+class VekaUpdates(VekaPanel):
+    view="Updates"
+    dimensions=(460,456)
+
+    def initial(self):
+        return dict(startup=str(self.panel.auto.isChecked()).lower())
+
+    def sync(self):
+        d=self.panel
+        release=d.release
+        percent=max(0,d.bar.value())
+        label=(f"Windows x64 · KotoLens-Update-{release.version}.exe · {release.size/1e6:.1f} Mo"
+               if release else "")
+        self.ui.model(dict(installed=f"KotoLens {VERSION}   ·   Windows x64",
+            message=d.message.text(),checking=bool(d.task and not release),
+            downloading=bool(d.task and release),percent=f"{percent} %",fraction=percent/100.,
+            available=bool(release),fileLabel=label,cancel=d.cancel.text(),
+            aborting=d.aborting,ready=not d.task,action=d.primary.text()))
+
+    def dispatch(self,action):
+        d=self.panel
+        if not self.ui.host or not d.isVisible():
+            return
+        control={'autoCheck':d.auto,'advance':d.primary,'dismiss':d.cancel,'notes':d.notes}.get(action)
+        if control and control.isEnabled():
+            control.click()
+        self.tick()
+
+    def event(self,e):
+        from PySide6.QtCore import QEvent
+        if e.type()==QEvent.KeyPress and e.key()==Qt.Key_Escape:
+            self.panel.reject()
+            return True
+        return super().event(e)
+
+
 class Panel(QWidget):
     def __init__(self):
         super().__init__()
@@ -618,12 +680,23 @@ class Panel(QWidget):
         self.status=QLabel('Local   •   Prêt à sélectionner une zone')
         self.status.setStyleSheet('color:#086a60')
         layout.addWidget(self.status)
-        self.lang=QComboBox()
-        self.lang.addItems(['Japonais   →   Anglais','Japonais   →   Français'])
+        self.preferences=QSettings("KotoLens","KotoLens")
+        self.source,self.lang=QComboBox(),QComboBox()
+        for control,key,default in [(self.source,'Source','ja'),(self.lang,'Traduction','en')]:
+            for code,label in langs.NAMES.items():
+                control.addItem(key+'   ·   '+label,code)
+            value=self.preferences.value(key,default)
+            control.setCurrentIndex(control.findData(value if value in langs.NAMES else default))
+        self.source.currentIndexChanged.connect(self.remember)
+        self.lang.currentIndexChanged.connect(self.remember)
+        self.swap=QPushButton("Inverser les langues")
+        self.swap.clicked.connect(self.reverse)
+        layout.addWidget(self.source)
         self.motor=QComboBox()
-        self.motor.addItems(['FuguMT   ·   Dialogues','Argos   ·   Rapide','Ollama   ·   Qwen 2.5 3B'])
+        self.motor.addItems(['Auto   ·   FuguMT ou Argos','Argos   ·   Rapide','Ollama   ·   Qwen 2.5 3B'])
         layout.addSpacing(4)
         layout.addWidget(self.lang)
+        layout.addWidget(self.swap)
         layout.addWidget(self.motor)
         self.compact=QCheckBox('Affichage discret · Sans fond rectangulaire')
         self.compact.setChecked(True)
@@ -666,6 +739,7 @@ class Panel(QWidget):
                     widget.hide()
             self.veka.move(0,0)
             self.veka.show()
+            self.updates.use_veka(VekaUpdates)
             QApplication.instance().aboutToQuit.connect(self.veka.ui.close)
 
     def fallback(self):
@@ -728,6 +802,18 @@ class Panel(QWidget):
         if self.zone is None:
             self.select()
             return
+        source,target=self.source.currentData(),self.lang.currentData()
+        if source==target:
+            self.restore()
+            QMessageBox.information(self,'Langues','Choisis deux langues différentes.')
+            return
+        packs=langs.missing(source,target)
+        if packs:
+            self.restore()
+            size=sum(langs.PACKS[k][1] for k in packs)/1e6
+            prompt=f"{self.route_label()}\nTélécharger les modèles Argos manquants ({size:.1f} Mo) ? Ils resteront disponibles hors ligne."
+            if QMessageBox.question(self,"Langues hors ligne",prompt)!=QMessageBox.Yes:
+                return
         self.layer.hidden_text=False
         self.layer.rows=[]
         self.layer.rpg=self.rpg.isChecked()
@@ -742,18 +828,42 @@ class Panel(QWidget):
             QMessageBox.warning(self,'Capture',str(err))
             return
         masks=physical_masks(self.exclusions,self.layer.ratio,area['width'],area['height'])
-        self.live=Live(area,self.lang.currentIndex()==1,self.motor.currentIndex()==2,
-                       self.group.isChecked(),self.motor.currentIndex()!=1,self.layer.rpg,masks,self.compact.isChecked())
+        self.live=Live(area,target=="fr",self.motor.currentIndex()==2,
+                       self.group.isChecked(),self.motor.currentIndex()!=1,self.layer.rpg,masks,self.compact.isChecked(),source,target,packs)
+        self.live.progress.connect(self.status.setText)
+        self.live.prepared.connect(self.minimize_ready)
         self.live.output.connect(self.display)
         self.live.failed.connect(self.error)
         self.live.finished.connect(self.stopped)
         self.settings(False)
         self.status.setText('Chargement des modèles…')
-        self.showMinimized()
         self.live.start()
 
+    def minimize_ready(self):
+        if self.live and not self.live.isInterruptionRequested():
+            self.showMinimized()
+
+    def reverse(self):
+        a,b=self.source.currentIndex(),self.lang.currentIndex()
+        self.source.setCurrentIndex(b)
+        self.lang.setCurrentIndex(a)
+
+    def remember(self):
+        a,b=self.source.currentData(),self.lang.currentData()
+        if a!=b:
+            self.preferences.setValue('Source',a)
+            self.preferences.setValue('Traduction',b)
+
+    def route_label(self):
+        a,b=self.source.currentData(),self.lang.currentData()
+        if a==b:
+            return 'Choisis deux langues différentes'
+        via=' → Anglais' if 'en' not in (a,b) and self.motor.currentIndex()!=2 else ''
+        name=('FuguMT' if a=='ja' else 'Argos','Argos','Ollama')[self.motor.currentIndex()]
+        return f'{name}   ·   {langs.NAMES[a]}{via} → {langs.NAMES[b]}' 
+
     def settings(self,enabled):
-        for widget in (self.lang,self.motor,self.compact,self.rpg,self.pick,self.update_button):
+        for widget in (self.source,self.swap,self.lang,self.motor,self.compact,self.rpg,self.pick,self.update_button):
             widget.setEnabled(enabled)
         self.group.setEnabled(enabled and not self.rpg.isChecked())
         self.go.setText('Démarrer     Alt + T' if enabled else 'Arrêter     Alt + T')

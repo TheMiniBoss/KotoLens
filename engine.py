@@ -1,6 +1,7 @@
 from pathlib import Path
 from functools import lru_cache
 import http.client
+from languages import LOCALES, PROMPT, location, route
 import json
 import re
 import sys
@@ -29,12 +30,17 @@ def run(model, img):
     return model.run(None, {model.get_inputs()[0].name: x})[0][0]
 
 
+LATIN = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]")
+
+
 class Reader:
-    def __init__(self):
+    def __init__(self, source="ja"):
+        self.source = source
+        self.script = JP if source=="ja" else LATIN
         self.memo = lru_cache(64)(self._recognize)
         self.native = sys.platform == "win32"
         self.det = session("det.onnx")
-        self.rec = session("japan.onnx")
+        self.rec = session("japan.onnx" if source=="ja" else "latin.onnx")
         self.keys = [""] + self.rec.get_modelmeta().custom_metadata_map["character"].splitlines() + [" "]
 
     def recognize(self, crop):
@@ -79,9 +85,9 @@ class Reader:
                 if binary.mean()<128:
                     binary=cv2.bitwise_not(binary)
                 alt,confidence=self.recognize(cv2.cvtColor(binary,cv2.COLOR_GRAY2BGR))
-                if confidence>score+.03 and JP.search(alt):
+                if confidence>score+.03 and self.script.search(alt):
                     text,score=alt,confidence
-            if score >= .65 and JP.search(text):
+            if score >= .65 and self.script.search(text):
                 lines.append((l,t,r,d,text))
         return sorted(lines,key=lambda row:row[1])
 
@@ -89,7 +95,7 @@ class Reader:
         lines = self.scan(frame,False)
         if not lines and self.native:
             try:
-                lines = windows_ocr(frame)
+                lines = windows_ocr(frame,self.source)
                 self.native = lines is not None
             except (ImportError, OSError, RuntimeError, ValueError, TypeError, AttributeError):
                 self.native = False
@@ -349,6 +355,10 @@ def faithful(source, result):
     if re.search(r"(できません|使えない|入れない|足りません|許さない|しないで|てはいけない)[。！？]*$",source):
         if not re.search(r"n['’]t\b|\b(no|not|cannot|never|insufficient|unable|forbidden|unavailable|impossible|interdit\w*|insuffisant\w*|pas|jamais|aucun\w*|manque|défendu|plus)\b",result,re.I):
             return False
+    return same_amounts(source,result)
+
+
+def same_amounts(source,result):
     def amounts(value):
         value=unicodedata.normalize("NFKC",value).replace("−","-")
         value=re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))","",value)
@@ -356,11 +366,11 @@ def faithful(source, result):
     return amounts(source) == amounts(result)
 
 
-def ollama(text, lang):
+def ollama(text, lang, source="Japanese"):
     conn = http.client.HTTPConnection('127.0.0.1',11434,timeout=15)
     try:
         body = json.dumps(dict(model='qwen2.5:3b',stream=False,options=dict(temperature=0,num_predict=150),
-            messages=[dict(role='system',content=f'Translate Japanese game dialogue to {lang}. Output only the translation.'),
+            messages=[dict(role='system',content=f'Translate {source} game dialogue to {lang}. Output only the translation.'),
                       dict(role='user',content=text)]))
         conn.request('POST','/api/chat',body,{'Content-Type':'application/json'})
         response = conn.getresponse()
@@ -467,7 +477,7 @@ def palette(img):
     return tuple(map(int,bg)),tuple(map(int,fg))
 
 
-def windows_ocr(frame):
+def windows_ocr(frame,source="ja"):
     from winrt.runtime import init_apartment, uninit_apartment, ApartmentType
     from winrt.windows.globalization import Language
     from winrt.windows.media.ocr import OcrEngine
@@ -475,7 +485,7 @@ def windows_ocr(frame):
     import winrt.windows.foundation.collections
     init_apartment(ApartmentType.MULTI_THREADED)
     try:
-        engine = OcrEngine.try_create_from_language(Language('ja-JP'))
+        engine = OcrEngine.try_create_from_language(Language(LOCALES[source]))
         if engine is None:
             return None
         h,w = frame.shape[:2]
@@ -485,12 +495,56 @@ def windows_ocr(frame):
         rows = []
         for line in result.lines:
             boxes = [word.bounding_rect for word in line.words]
-            if boxes and JP.search(line.text):
+            if boxes and (JP if source=="ja" else LATIN).search(line.text):
                 rows.append((max(0,int(min(b.x for b in boxes))-2),
                              max(0,int(min(b.y for b in boxes))-2),
                              min(w,int(max(b.x+b.width for b in boxes))+3),
                              min(h,int(max(b.y+b.height for b in boxes))+3),
-                             line.text.replace(' ','')))
+                             line.text.replace(' ','') if source=='ja' else line.text))
         return rows
     finally:
         uninit_apartment()
+
+
+def translator_for(source, target, llm=False, precise=True):
+    if source == 'ja' and target in ('en','fr'):
+        return Translator(target=='fr',llm,precise)
+    return Multilingual(source,target,llm,precise)
+
+
+class Multilingual:
+    def __init__(self, source, target, llm, precise):
+        self.source,self.target,self.llm = source,target,llm
+        self.steps = [Translator(precise=precise) if p=='ja_en' else Model(location(p))
+                      for p in route(source,target)]
+        self.direct = getattr(self.steps[0],'direct',None)
+        self.cached = lru_cache(512)(self.translate)
+
+    def many(self,texts):
+        return [self.cached(t) for t in texts]
+
+    def translate(self,text):
+        text = (clean_source(text) if self.source=='ja' else
+                DECORATION.sub('',unicodedata.normalize("NFKC",text)).strip(EDGE))
+        if not usable(text) or not (JP if self.source=='ja' else LATIN).search(text):
+            return ''
+        if self.llm:
+            try:
+                result = ollama(text,PROMPT[self.target],PROMPT[self.source])
+                if self.valid(text,result):
+                    return result
+            except (OSError,ValueError,KeyError,http.client.HTTPException):
+                self.llm=False
+        value = text
+        for model in self.steps:
+            value = model.cached(value) if isinstance(model,Translator) else model(value)
+            if not usable(value) or not same_amounts(text,value):
+                return ''
+        return value if self.valid(text,value) else ''
+
+    def valid(self,source,value):
+        if not usable(value) or not same_amounts(source,value):
+            return False
+        if self.target=='ja':
+            return bool(JP.search(value))
+        return not JP.search(value) and bool(LATIN.search(value))
