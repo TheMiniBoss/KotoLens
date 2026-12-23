@@ -22,7 +22,7 @@ Arrête la traduction avec **Alt + T** si elle est active. Clique sur **Mises à
 
 Choisis **Télécharger**, puis **Fermer et installer**. KotoLens contrôle la taille et l’empreinte SHA-256 publiées par GitHub et ouvre l’assistant dans le dossier actuel. Les modèles sont conservés. Les exécutables ne sont pas signés.
 
-Le panneau [KotoLens.vk](KotoLens.vk) est rendu par [Veka](https://github.com/TheMiniBoss/Veka) en mode hôte. Le bouton **Caractères** active le masquage local des traits. Le mode **Rectangle** reste disponible pour les fonds difficiles. Active **RPG Maker** et sélectionne les zones à protéger manuellement si nécessaire. Voir le [guide](LIRE-MOI.txt).
+Le panneau [KotoLens.vk](KotoLens.vk) est rendu par [Veka](https://github.com/TheMiniBoss/Veka) en mode hôte. Le segment **Caractères** active le masquage local des traits. Le mode **Rectangle** reste disponible pour les fonds difficiles. Active **RPG Maker** et sélectionne les zones à protéger manuellement si nécessaire. Voir le [guide](LIRE-MOI.txt).
 
 ## Lancer depuis les sources
 
@@ -41,6 +41,7 @@ Crée un dossier `models` et télécharge les quatre modèles suivants.
 | --- | --- |
 | [Détection PP-OCRv4](https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv4/det/ch_PP-OCRv4_det_infer.onnx) | Renommer en `models/det.onnx` |
 | [Reconnaissance japonaise](https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv4/rec/japan_PP-OCRv4_rec_infer.onnx) | Renommer en `models/japan.onnx` |
+| [Reconnaissance latine](https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx) | Renommer en `models/latin.onnx` |
 | [Argos japonais → anglais](https://argos-net.com/v1/translate-ja_en-1_1.argosmodel) | Extraire dans `models` pour obtenir `models/ja_en/model/model.bin` |
 | [Argos anglais → français](https://argos-net.com/v1/translate-en_fr-1_9.argosmodel) | Extraire dans `models` pour obtenir `models/translate-en_fr-1_9/model/model.bin` |
 

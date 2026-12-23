@@ -21,7 +21,7 @@ for y in range(90,210,8):
     QTest.qWait(70)
     if panel.source.currentData()=='en':
         break
-print("Swap",panel.route_label())
+print("Swap",panel.source.currentData(),panel.lang.currentData())
 assert (panel.source.currentData(),panel.lang.currentData())==('en','ja')
 assert app.Reader('en').rec is not None
 assert 'porte' in app.translator_for('en','fr').cached('Open the door!').lower()
