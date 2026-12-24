@@ -37,6 +37,21 @@ with patch('updater.check',return_value=None):
     assert panel.updates.grab().save("KotoLens-Updates.png")
     panel.updates.veka.dispatch('dismiss')
     assert not panel.updates.isVisible()
+h=panel.history
+h.add(('ja','en','こんにちは。','Hello.'))
+h.add(('en','fr','Where is the castle?', 'Où est le château ?'))
+view.dispatch('showHistory')
+QTest.qWait(250)
+assert h.veka is not None and h.isVisible()
+assert h.grab().save('KotoLens-History.png')
+h.veka.dispatch('older')
+assert h.index==0
+h.veka.dispatch('newer')
+assert h.index==1
+h.veka.dispatch('erase')
+assert not h.entries
+h.veka.dispatch('dismiss')
+assert not h.isVisible()
 reader=app.Reader()
 tr=app.Translator()
 assert tr.direct is not None

@@ -28,7 +28,7 @@ for y in range(20,h-15,12):
         if ui.host_needs_frame(ui.host):
             ui.draw(w,h,1.)
 print('Veka actions',set(actions))
-assert {'checkUpdates','runLive','selectArea','source:en','language:ja','protect','joinLines','engine:ollama','ink:box'}<=set(actions)
+assert {'showHistory','checkUpdates','runLive','selectArea','source:en','language:ja','protect','joinLines','engine:ollama','ink:box'}<=set(actions)
 ui.model(fields(route='Argos',rpg=True))
 assert ui.draw(w,h,1.)
 ui.close()

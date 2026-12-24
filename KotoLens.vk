@@ -14,6 +14,7 @@ view KotoLens {
     @Event joinLines
     @Event selectArea
     @Event runLive
+    @Event showHistory
     @Event checkUpdates
 
     VStack(alignment: .leading, spacing: 14) {
@@ -96,6 +97,7 @@ view KotoLens {
         HStack {
             Text(model.versionLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
             Spacer()
+            Button("Historique") { emit showHistory }.disabled(model.running)
             Button(model.updateLabel) { emit checkUpdates }.disabled(model.running)
         }
     }

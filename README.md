@@ -2,11 +2,17 @@
 
 Traducteur local de dialogues pour Windows 11 x64. La traduction se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## [KotoLens 0.5.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.5.0)
+## [KotoLens 0.6.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.6.0)
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.5.0.exe**.
+- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.6.0.exe**.
 - Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
+
+### Historique et performances
+
+Après une pause avec **Alt + T**, ouvre **Historique** pour parcourir les 50 derniers dialogues et copier l’original ou la traduction. Les répétitions consécutives sont regroupées. L’historique reste en mémoire jusqu’à la fermeture de KotoLens. **Effacer** vide aussi les caches de la session. Le presse-papiers de Windows reste indépendant.
+
+KotoLens réutilise les modèles à la reprise et reconnaît les 24 dernières images déjà lues grâce à leur empreinte. Les nouvelles lignes sont traitées par lots avec Argos sur les parcours multilingues. Après une traduction lente, KotoLens vérifie si le dialogue est toujours à l’écran avant de l’afficher.
 
 ### Langues et interface
 

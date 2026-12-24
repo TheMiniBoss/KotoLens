@@ -1,4 +1,4 @@
-name: KotoLens 0.5.0
+name: KotoLens 0.6.0
 on: workflow_dispatch
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
           7z x base.zip -obase -bso0
           curl.exe -fsSL --retry 3 https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx -o base/KotoLens/models/latin.onnx
           if ((Get-FileHash base/KotoLens/models/latin.onnx).Hash -ne 'b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a') { throw 'Latin checksum' }
-          Copy-Item app.py,Updates.vk,languages.py,updater.py,update_ui.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
+          Copy-Item app.py,History.vk,Updates.vk,languages.py,updater.py,update_ui.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
           Set-Location base/KotoLens
           .\runtime\python.exe -X utf8 -B check_windows.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -68,9 +68,9 @@ jobs:
           python3 installer/portable.py
           cp base/KotoLens/KotoLens-*.png dist/
           cd dist
-          sha256sum KotoLens-Update-0.5.0.exe > KotoLens-Update-0.5.0.exe.sha256
-          7z x -ocheck KotoLens-Update-0.5.0.exe
-          for f in veka.dll veka_ui.py KotoLens.vk app.py engine.py updater.py update_ui.py Updates.vk languages.py; do
+          sha256sum KotoLens-Update-0.6.0.exe > KotoLens-Update-0.6.0.exe.sha256
+          7z x -ocheck KotoLens-Update-0.6.0.exe
+          for f in veka.dll veka_ui.py KotoLens.vk app.py engine.py updater.py update_ui.py History.vk Updates.vk languages.py; do
             cmp "../$f" "check/$f"
             unzip -p KotoLens-Win11.zip "KotoLens/$f" | cmp - "../$f"
           done
@@ -100,6 +100,6 @@ jobs:
           name: windows
       - run: |
           sha256sum -c KotoLens-*.sha256
-          gh release create v0.5.0 KotoLens-*.exe KotoLens-*.zip KotoLens-*.sha256 KotoLens-*.png --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "KotoLens 0.5.0 · Sept langues et sélecteurs Veka" --notes-file installer/veka.md
+          gh release create v0.6.0 KotoLens-*.exe KotoLens-*.zip KotoLens-*.sha256 KotoLens-*.png --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "KotoLens 0.6.0 · Historique et traduction par lots" --notes-file installer/veka.md
         env:
           GH_TOKEN: ${{ github.token }}

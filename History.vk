@@ -1,0 +1,45 @@
+view History {
+    @Event older
+    @Event newer
+    @Event copyOriginal
+    @Event copyResult
+    @Event erase
+    @Event dismiss
+    VStack(alignment: .leading, spacing: 16) {
+        HStack {
+            Text("Historique").font(.title)
+            Spacer()
+            Text(model.position).foregroundStyle(.Foreground.secondary)
+        }
+        Text(model.hint).font(.footnote).foregroundStyle(.Foreground.secondary)
+        Divider()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(model.source).font(.footnote).foregroundStyle(.Foreground.secondary)
+                Text(model.original)
+                Divider()
+                Text(model.target).font(.footnote).foregroundStyle(.Foreground.secondary)
+                Text(model.result)
+            }.frame(maxWidth: .infinity)
+        }
+        HStack {
+            Button("Précédent") { emit older }.disabled(model.first)
+            Spacer()
+            Button("Suivant") { emit newer }.disabled(model.last)
+        }
+        HStack {
+            Button("Copier l’original") { emit copyOriginal }.disabled(model.empty)
+            Spacer()
+            Button("Copier la traduction") { emit copyResult }.disabled(model.empty)
+        }
+        Divider()
+        HStack {
+            Button("Effacer") { emit erase }.disabled(model.empty)
+            Spacer()
+            Button("Fermer") { emit dismiss }
+        }
+    }
+    .padding(24)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.WindowBackground)
+}

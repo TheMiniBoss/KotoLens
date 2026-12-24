@@ -22,6 +22,53 @@ def dialogue(text):
 
 
 class TestLocal(unittest.TestCase):
+    def test_recent_ocr(self):
+        reader=engine.Reader()
+        frame=dialogue('こんにちは。')[:,:,:3].copy()
+        with patch.object(reader,'scan',return_value=[(0,0,40,40,'こんにちは。')]) as scan:
+            reader.read(frame).clear()
+            self.assertTrue(reader.read(frame.copy()))
+            self.assertEqual(scan.call_count,1)
+            for i in range(1,27):
+                frame[0,0,0]=i
+                reader.read(frame)
+            self.assertEqual(scan.call_count,27)
+            self.assertEqual(len(reader.recent),24)
+
+    def test_reuse(self):
+        session=app.Session()
+        reader,tr=session.load('en','fr',False,True)
+        self.assertEqual((reader,tr),session.load('en','fr',False,True))
+        self.assertIsNot(session.load('ja','en',False,True)[0],reader)
+
+    def test_multilingual_batch(self):
+        model=engine.translator_for('en','fr')
+        texts=['Open the door!','Where is the castle?', 'Open the door!', '123']
+        with patch.object(model.steps[0],'many',wraps=model.steps[0].many) as batch:
+            result=model.many(texts)
+            self.assertIn('porte',result[0])
+            self.assertIn('château',result[1])
+            self.assertEqual(result[0],result[2])
+            self.assertEqual(result[-1],'')
+            self.assertEqual(model.many(texts),result)
+            batch.assert_called_once_with(texts[:2])
+
+    def test_history(self):
+        panel=app.Panel()
+        h=panel.history
+        for i in range(55):
+            for _ in range(2):
+                h.add(('en','fr',str(i),'Réponse '+str(i)))
+        self.assertEqual(len(h.entries),50)
+        h.present()
+        h.perform('older')
+        self.assertEqual(h.fields()['original'],'53')
+        h.perform('copyResult')
+        self.assertEqual(qt.clipboard().text(),'Réponse 53')
+        h.perform('erase')
+        self.assertTrue(h.fields()['empty'])
+        h.reject()
+
     def test_live(self):
         worker=app.Live({},False,False,False)
         outputs=[]

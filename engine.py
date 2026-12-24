@@ -1,6 +1,8 @@
 from pathlib import Path
 from functools import lru_cache
 import http.client
+from hashlib import sha256
+from collections import OrderedDict
 from languages import LOCALES, PROMPT, location, route
 import json
 import re
@@ -35,6 +37,7 @@ LATIN = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]")
 
 class Reader:
     def __init__(self, source="ja"):
+        self.recent = OrderedDict()
         self.source = source
         self.script = JP if source=="ja" else LATIN
         self.memo = lru_cache(64)(self._recognize)
@@ -92,6 +95,11 @@ class Reader:
         return sorted(lines,key=lambda row:row[1])
 
     def read(self, frame):
+        # Repeated menus: retain the recognized lines and a fingerprint only.
+        key = (frame.shape, sha256(np.ascontiguousarray(frame)).digest())
+        if key in self.recent:
+            self.recent.move_to_end(key)
+            return list(self.recent[key])
         lines = self.scan(frame,False)
         if not lines and self.native:
             try:
@@ -99,7 +107,12 @@ class Reader:
                 self.native = lines is not None
             except (ImportError, OSError, RuntimeError, ValueError, TypeError, AttributeError):
                 self.native = False
-        return lines or self.scan(frame,True)
+        lines = lines or self.scan(frame,True)
+        if lines:
+            self.recent[key] = tuple(lines)
+            if len(self.recent)>24:
+                self.recent.popitem(last=False)
+        return list(lines)
 
 
 # Reject whole results with unresolved tokens, including tokens split by OCR.
@@ -294,6 +307,17 @@ class Model:
         self.tokenizer = sp.SentencePieceProcessor(model_file=str(ROOT/path/'sentencepiece.model'))
         self.translator = ctranslate2.Translator(str(ROOT/path/'model'),device="cpu",
                                                 compute_type="int8",intra_threads=4)
+
+    def many(self, texts):
+        if len(texts)<2:
+            return [self(t) for t in texts]
+        tokens = [self.tokenizer.encode(t,out_type=str) for t in texts]
+        if not all(tokens):
+            return [self(t) for t in texts]
+        results = self.translator.translate_batch(tokens, beam_size=2, max_batch_size=6,
+                   max_decoding_length=128, no_repeat_ngram_size=4)
+        values = ["".join(r.hypotheses[0]).replace("▁"," ").strip() for r in results]
+        return [v if usable(v) else self(t) for t,v in zip(texts,values)]
 
     def decode(self, pieces):
         result = self.translator.translate_batch([pieces], beam_size=2, max_decoding_length=128,
@@ -518,16 +542,38 @@ class Multilingual:
         self.steps = [Translator(precise=precise) if p=='ja_en' else Model(location(p))
                       for p in route(source,target)]
         self.direct = getattr(self.steps[0],'direct',None)
-        self.cached = lru_cache(512)(self.translate)
+        self.memo = OrderedDict()
+
+    def cached(self,text):
+        return self.many([text])[0]
+
+    def normalize(self,text):
+        return (clean_source(text) if self.source=='ja' else
+                DECORATION.sub('',unicodedata.normalize("NFKC",text)).strip(EDGE))
 
     def many(self,texts):
-        return [self.cached(t) for t in texts]
+        keys = [self.normalize(t) for t in texts]
+        script = JP if self.source=='ja' else LATIN
+        pending = [k for k in dict.fromkeys(keys) if k not in self.memo and usable(k) and script.search(k)]
+        if self.llm:
+            for k in pending:
+                self.memo[k] = self.translate(k)
+        else:
+            active = {k:k for k in pending}
+            for model in self.steps:
+                if not active:
+                    break
+                values = model.many(list(active.values()))
+                active = {k:v for k,v in zip(active,values) if usable(v) and same_amounts(k,v)}
+            for k in pending:
+                v = active.get(k,'')
+                self.memo[k] = v if self.valid(k,v) else ''
+        result = [self.memo.get(k,'') for k in keys]
+        while len(self.memo)>512:
+            self.memo.popitem(last=False)
+        return result
 
     def translate(self,text):
-        text = (clean_source(text) if self.source=='ja' else
-                DECORATION.sub('',unicodedata.normalize("NFKC",text)).strip(EDGE))
-        if not usable(text) or not (JP if self.source=='ja' else LATIN).search(text):
-            return ''
         if self.llm:
             try:
                 result = ollama(text,PROMPT[self.target],PROMPT[self.source])

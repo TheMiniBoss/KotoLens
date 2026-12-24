@@ -12,7 +12,7 @@ import mss
 from PySide6.QtCore import Qt, QRect, QThread, Signal, QTimer, QAbstractNativeEventFilter
 from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QLinearGradient, QRegion, QImage
 from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QComboBox,
-                               QVBoxLayout,QHBoxLayout,QMessageBox,QCheckBox)
+                               QVBoxLayout,QHBoxLayout,QMessageBox,QCheckBox,QDialog,QPlainTextEdit)
 from engine import GLOSSARY, clean_source, Reader, Translator, palette, cv2, np
 
 if sys.platform == 'win32':
@@ -370,14 +370,31 @@ def current_rows(rows, before, after):
     return kept
 
 
+class Session:
+    """One reader and translation route, used by one Live worker at a time."""
+    def __init__(self):
+        self.reader=self.translator=self.key=None
+
+    def load(self,source,target,llm,precise):
+        if self.reader is None or self.reader.source!=source:
+            self.reader=Reader(source)
+        key=(source,target,llm,precise)
+        if key!=self.key or (llm and not self.translator.llm):
+            self.translator=translator_for(*key)
+            self.key=key
+        return self.reader,self.translator
+
+
 class Live(QThread):
+    dialogue=Signal(tuple)
     output=Signal(list,str)
     failed=Signal(str)
     prepared=Signal()
     progress=Signal(str)
 
-    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True,source="ja",target=None,packs=()):
+    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True,source="ja",target=None,packs=(),session=None):
         super().__init__()
+        self.session=session
         self.source,self.target,self.packs=source,target,packs
         self.precise=precise
         self.rpg=rpg
@@ -395,9 +412,10 @@ class Live(QThread):
             if self.isInterruptionRequested():
                 return
             self.prepared.emit()
-            reader=Reader(self.source)
-            tr=(translator_for(self.source,self.target,self.llm,self.precise) if self.target
-                else Translator(self.fr,self.llm,self.precise))
+            if self.target:
+                reader,tr=(self.session or Session()).load(self.source,self.target,self.llm,self.precise)
+            else:
+                reader,tr=Reader(self.source),Translator(self.fr,self.llm,self.precise)
             last=[]
             previous=None
             last_gray=None
@@ -413,7 +431,7 @@ class Live(QThread):
                         self.msleep(22)
                         continue
                     previous=small
-                    if self.rpg and last:
+                    if last and (self.target or self.rpg):
                         valid=current_rows(last,last_gray,gray)
                         if len(valid)!=len(last):
                             last=valid
@@ -424,6 +442,7 @@ class Live(QThread):
                     elif self.group:
                         lines=paragraphs(lines,self.source)
                     rows=[]
+                    originals={}
                     translations = (tr.many([line[-1] for line in lines]) if len(lines)>1
                                     else [tr.cached(line[-1]) for line in lines])
                     for (x,y,r,b,source),text in zip(lines, translations):
@@ -433,6 +452,7 @@ class Live(QThread):
                             if self.compact:
                                 x,y,r,b=ink_bounds((x,y,r,b),lines,frame.shape[1],frame.shape[0],self.masks)
                             coords=(x,y,r,b)
+                            originals[coords]=source
                             stable=next((old for old in last if old[1]==text and
                                          max(abs(a-c) for a,c in zip(old[0],coords))<=3),None)
                             crop=frame[y:b,x:r]
@@ -445,7 +465,7 @@ class Live(QThread):
                                 rows.append(stable)
                             else:
                                 rows.append((coords,text,background(crop,bg),fg))
-                    if self.rpg and rows:
+                    if rows and (self.rpg or (self.target and time.perf_counter()-start>.055)):
                         # Translation may finish after a menu opened. Check again
                         # against the game before drawing anything over it.
                         latest=cv2.cvtColor(np.asarray(screen.grab(self.area)),cv2.COLOR_BGRA2GRAY)
@@ -453,7 +473,11 @@ class Live(QThread):
                         if len(valid)!=len(rows):
                             previous=None
                         rows=valid
+                    if rows:
                         last_gray=gray
+                        self.dialogue.emit((self.source,self.target or ('fr' if self.fr else 'en'),
+                            '\n'.join(originals[row[0]] for row in rows),
+                            '\n'.join(row[1] for row in rows)))
                     last=rows
                     elapsed=round((time.perf_counter()-start)*1000)
                     name='Ollama' if tr.llm else ('FuguMT' if tr.direct else 'Argos')
@@ -522,12 +546,14 @@ class VekaPanel(QWidget):
 
     def dispatch(self,action):
         p=self.panel
-        if not self.ui.host or p.selector.isVisible() or p.updates.isVisible():
+        if not self.ui.host or p.selector.isVisible() or p.updates.isVisible() or p.history.isVisible():
             return
         if action=='runLive' and p.go.isEnabled():
             p.toggle()
         elif p.live is None:
-            if action=='checkUpdates':
+            if action=='showHistory':
+                p.history.present()
+            elif action=='checkUpdates':
                 p.updates.present()
             elif action=='selectArea':
                 p.select()
@@ -581,6 +607,12 @@ class VekaPanel(QWidget):
         x,y=(event.position().x(),event.position().y()) if event else (0.,0.)
         msg=self.Event(kind=kind,x=x,y=y,key=key,
                        modifiers=int(bool(QApplication.keyboardModifiers() & Qt.ShiftModifier)))
+        self.ui.host_event(self.ui.host,ct.byref(msg))
+        self.tick()
+
+    def wheelEvent(self,e):
+        msg=self.Event(kind=4,x=e.position().x(),y=e.position().y(),
+                       dy=-e.angleDelta().y()/3,dx=-e.angleDelta().x()/3)
         self.ui.host_event(self.ui.host,ct.byref(msg))
         self.tick()
 
@@ -646,6 +678,123 @@ class VekaUpdates(VekaPanel):
         return super().event(e)
 
 
+class VekaHistory(VekaUpdates):
+    view="History"
+    dimensions=(510,520)
+
+    def initial(self):
+        return {}
+
+    def sync(self):
+        self.ui.model(self.panel.fields())
+
+    def dispatch(self,action):
+        if self.ui.host and self.panel.isVisible():
+            self.panel.perform(action)
+            self.tick()
+
+
+class History(QDialog):
+    def __init__(self,panel):
+        super().__init__(panel)
+        self.setWindowTitle("KotoLens · Historique")
+        self.setModal(True)
+        self.entries=[]
+        self.index=0
+        self.veka=None
+        self.hint="50 derniers dialogues · Effacés à la fermeture de KotoLens"
+        self.outer=QVBoxLayout(self)
+        self.outer.setContentsMargins(0,0,0,0)
+        self.controls=QWidget()
+        self.outer.addWidget(self.controls)
+        layout=QVBoxLayout(self.controls)
+        self.text=QPlainTextEdit()
+        self.text.setReadOnly(True)
+        layout.addWidget(self.text)
+        self.buttons={}
+        for pair in [(('older','Précédent'),('newer','Suivant')),
+                     (('copyOriginal','Copier l’original'),('copyResult','Copier la traduction')),
+                     (('erase','Effacer'),('dismiss','Fermer'))]:
+            line=QHBoxLayout()
+            for key,label in pair:
+                button=QPushButton(label)
+                button.clicked.connect(lambda _,k=key:self.perform(k))
+                line.addWidget(button)
+                self.buttons[key]=button
+            layout.addLayout(line)
+        self.setFixedSize(510,520)
+
+    def add(self,item):
+        if not self.entries or item!=self.entries[-1]:
+            self.entries.append(item)
+            del self.entries[:-50]
+
+    def fields(self):
+        n=len(self.entries)
+        a,b,raw,result=self.entries[self.index] if n else ('','','Aucun dialogue pour le moment.','')
+        return dict(position=f"{self.index+1} / {n}" if n else "",hint=self.hint,
+            source=langs.NAMES.get(a,''),target=langs.NAMES.get(b,''),original=raw,result=result,
+            first=self.index==0,last=self.index>=n-1,empty=not n)
+
+    def present(self):
+        if self.parent().live:
+            return
+        self.hint="50 derniers dialogues · Effacés à la fermeture de KotoLens"
+        self.index=max(0,len(self.entries)-1)
+        if self.parent().veka and not self.veka:
+            try:
+                self.veka=VekaHistory(self)
+            except (RuntimeError, ValueError, OSError, AttributeError):
+                self.veka=None
+            if self.veka:
+                self.controls.hide()
+                self.outer.addWidget(self.veka)
+                self.veka.failed.connect(self.fallback,Qt.QueuedConnection)
+                QApplication.instance().aboutToQuit.connect(self.veka.ui.close)
+                self.veka.show()
+        self.open()
+        self.refresh()
+
+    def fallback(self):
+        if self.veka:
+            self.veka.hide()
+            self.veka.ui.close()
+            self.veka=None
+            self.controls.show()
+            self.refresh()
+
+    def refresh(self):
+        if self.veka:
+            self.veka.tick()
+            return
+        f=self.fields()
+        self.text.setPlainText('\n\n'.join(f[k] for k in ('position','source','original','target','result','hint')))
+        for key,flag in [('older','first'),('newer','last'),('copyOriginal','empty'),('copyResult','empty'),('erase','empty')]:
+            self.buttons[key].setDisabled(f[flag])
+
+    def perform(self,action):
+        if action=='dismiss':
+            self.reject()
+            return
+        if not self.entries:
+            return
+        self.hint="50 derniers dialogues · Effacés à la fermeture de KotoLens"
+        if action=='older':
+            self.index=max(0,self.index-1)
+        elif action=='newer':
+            self.index=min(len(self.entries)-1,self.index+1)
+        elif action in ('copyOriginal','copyResult'):
+            QApplication.clipboard().setText(self.entries[self.index][2 if action=='copyOriginal' else 3])
+            self.hint='Original copié' if action=='copyOriginal' else 'Traduction copiée'
+        elif action=='erase':
+            self.entries.clear()
+            self.parent().layer.rows=[]
+            self.index=0
+            self.parent().session=Session()
+            self.hint='Historique et caches effacés'
+        self.refresh()
+
+
 class Panel(QWidget):
     def __init__(self):
         super().__init__()
@@ -654,6 +803,7 @@ class Panel(QWidget):
         self.zone=None
         self.exclusions=[]
         self.live=None
+        self.session=Session()
         self.layer=Layer()
         self.selector=Selection()
         self.selector.selected.connect(self.chosen)
@@ -717,6 +867,10 @@ class Panel(QWidget):
         hint=QLabel('Alt + H   Afficher ou masquer la traduction')
         hint.setObjectName('hint')
         layout.addWidget(hint)
+        self.history=History(self)
+        self.history_button=QPushButton("Historique")
+        self.history_button.clicked.connect(self.history.present)
+        layout.addWidget(self.history_button)
         self.update_button=QPushButton("Mises à jour")
         layout.addWidget(self.update_button)
         self.updates=Updates(self)
@@ -769,7 +923,7 @@ class Panel(QWidget):
         self.activateWindow()
 
     def select(self):
-        if self.live or self.selector.isVisible() or self.updates.isVisible():
+        if self.live or self.selector.isVisible() or self.updates.isVisible() or self.history.isVisible():
             return
         self.hide()
         s=self.selector
@@ -791,7 +945,7 @@ class Panel(QWidget):
             self.layer.update()
 
     def toggle(self):
-        if self.selector.isVisible() or self.updates.isVisible():
+        if self.selector.isVisible() or self.updates.isVisible() or self.history.isVisible():
             return
         if self.live:
             self.live.requestInterruption()
@@ -829,7 +983,8 @@ class Panel(QWidget):
             return
         masks=physical_masks(self.exclusions,self.layer.ratio,area['width'],area['height'])
         self.live=Live(area,target=="fr",self.motor.currentIndex()==2,
-                       self.group.isChecked(),self.motor.currentIndex()!=1,self.layer.rpg,masks,self.compact.isChecked(),source,target,packs)
+                       self.group.isChecked(),self.motor.currentIndex()!=1,self.layer.rpg,masks,self.compact.isChecked(),source,target,packs,self.session)
+        self.live.dialogue.connect(self.history.add)
         self.live.progress.connect(self.status.setText)
         self.live.prepared.connect(self.minimize_ready)
         self.live.output.connect(self.display)
@@ -863,7 +1018,7 @@ class Panel(QWidget):
         return f'{name}   ·   {langs.NAMES[a]}{via} → {langs.NAMES[b]}' 
 
     def settings(self,enabled):
-        for widget in (self.source,self.swap,self.lang,self.motor,self.compact,self.rpg,self.pick,self.update_button):
+        for widget in (self.source,self.swap,self.lang,self.motor,self.compact,self.rpg,self.pick,self.update_button,self.history_button):
             widget.setEnabled(enabled)
         self.group.setEnabled(enabled and not self.rpg.isChecked())
         self.go.setText('Démarrer     Alt + T' if enabled else 'Arrêter     Alt + T')
