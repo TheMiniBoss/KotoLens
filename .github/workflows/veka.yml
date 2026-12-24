@@ -11,26 +11,20 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Validate the official Veka SDK and the panel
+      - name: Validate the pinned Veka runtime and the panel
         shell: pwsh
         run: |
-          curl.exe -fsSL --retry 3 https://github.com/TheMiniBoss/Veka/releases/download/v0.98.0-261222.4/VekaSetup-0.98.0-261222.4-x64.exe -o sdk.exe
-          if ((Get-FileHash sdk.exe).Hash -ne '4bdff3fc3f6421d5f0afad3c536a823391868a9b0ea558145ce5384758a1eefe') { throw 'SDK checksum' }
-          $dir = "$env:RUNNER_TEMP\Veka"
-          $setup = Start-Process .\sdk.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$dir`"" -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw 'Veka setup failed' }
-          Copy-Item "$dir\sdk\lib\veka.dll" .
+          curl.exe -fsSL --retry 3 https://github.com/TheMiniBoss/KotoLens/releases/download/v0.5.0/KotoLens-Win11.zip -o base.zip
+          if ((Get-FileHash base.zip).Hash -ne '9c58178425c184ec10f2c734f6c06fece154e8c9e38c8612e9fb5200d80af6bb') { throw 'Base checksum' }
+          7z x base.zip -obase -bso0
+          Copy-Item base/KotoLens/veka.dll .
+          if ((Get-FileHash veka.dll).Hash -ne 'd43a2e7b0f2a5871c8467248dd7fea3c8932b51f0c61f475d4b91c89476432da') { throw 'Veka checksum' }
           python veka_ui.py
           if ($LASTEXITCODE -ne 0) { throw "Invalid view" }
           python installer/check_panel.py
       - name: Exercise embedded Python, Qt, Veka and the local models
         shell: pwsh
         run: |
-          curl.exe -fsSL --retry 3 https://github.com/TheMiniBoss/KotoLens/releases/download/v0.2.0/KotoLens-Win11.zip -o base.zip
-          if ((Get-FileHash base.zip).Hash -ne '4447c4aacd838011000e71c4da646838eef5c937b62630094a2c8154ed736b2e') { throw 'Base checksum' }
-          7z x base.zip -obase -bso0
-          curl.exe -fsSL --retry 3 https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx -o base/KotoLens/models/latin.onnx
-          if ((Get-FileHash base/KotoLens/models/latin.onnx).Hash -ne 'b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a') { throw 'Latin checksum' }
           Copy-Item app.py,History.vk,Updates.vk,languages.py,updater.py,update_ui.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
           Set-Location base/KotoLens
           .\runtime\python.exe -X utf8 -B check_windows.py

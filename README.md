@@ -32,7 +32,7 @@ Le panneau [KotoLens.vk](KotoLens.vk) est rendu par [Veka](https://github.com/Th
 
 ## Lancer depuis les sources
 
-Pour l’interface Veka, copie la bibliothèque Windows x64 `sdk/lib/veka.dll` de [Veka 0.98.0-261222.4](https://github.com/TheMiniBoss/Veka/releases/tag/v0.98.0-261222.4) à côté de `KotoLens.vk`. La distribution Windows l’inclut. Sans cette bibliothèque, le panneau Qt de secours s’ouvre.
+Pour l’interface Veka, copie la bibliothèque Windows x64 `KotoLens/veka.dll` du [ZIP portable 0.5.0](https://github.com/TheMiniBoss/KotoLens/releases/download/v0.5.0/KotoLens-Win11.zip) à côté de `KotoLens.vk`. La distribution Windows l’inclut. Sans cette bibliothèque, le panneau Qt de secours s’ouvre.
 
 Installe Python 3.12 x64 et exécute ces commandes dans PowerShell à la racine du dépôt.
 
