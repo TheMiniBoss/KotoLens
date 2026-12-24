@@ -1,0 +1,20 @@
+view Notice {
+    @Event accept
+    @Event dismiss
+    VStack(alignment: .leading, spacing: 14) {
+        Text(model.title).font(.headline)
+        ScrollView {
+            Text(model.message)
+        }
+        HStack {
+            if model.confirm {
+                Button("Annuler") { emit dismiss }
+            }
+            Spacer()
+            Button(model.action) { emit accept }.buttonStyle(.prominent)
+        }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.WindowBackground)
+}

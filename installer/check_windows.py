@@ -11,52 +11,64 @@ qt=app.QApplication([])
 panel=app.Panel()
 panel.show()
 QTest.qWait(250)
-assert panel.veka is not None, 'Veka fallback in use'
-view=panel.veka
-assert not view.picture.isNull()
-assert panel.grab().save('KotoLens-Veka.png')
-# Activate the swap control via Qt -> Veka -> Python.
-for y in range(90,210,8):
-    QTest.mouseClick(view,Qt.LeftButton,pos=QPoint(230,y))
+def screenshot(page,name):
+    QTest.qWait(170)
+    assert panel.page==page and not panel.veka.picture.isNull()
+    assert panel.size()==panel.veka.size()
+    assert panel.grab().save('KotoLens-'+name+'.png')
+
+screenshot("KotoLens","Veka")
+for y in range(45,115,6):
+    QTest.mouseClick(panel.veka,Qt.LeftButton,pos=QPoint(192,y))
     QTest.qWait(70)
-    if panel.source.currentData()=='en':
+    if panel.source=='en':
         break
-print("Swap",panel.source.currentData(),panel.lang.currentData())
-assert (panel.source.currentData(),panel.lang.currentData())==('en','ja')
+assert (panel.source,panel.lang)==('en','ja'),panel.route_label()
+panel.dispatch("profile:two")
+assert panel.slot=='two'
+panel.dispatch("options")
+screenshot("Options","Options")
+panel.dispatch("protect")
+assert panel.rpg and panel.fields()["lockJoin"]
+panel.dispatch("engine:argos")
+panel.dispatch("ink:box")
+panel.dispatch("protect")
+panel.dispatch("joinLines")
+assert not panel.group and not panel.compact
+QTest.keyClick(panel.veka,Qt.Key_Escape)
+assert panel.page=='KotoLens'
+panel.inform("Langues hors ligne","Télécharger le modèle ?",True)
+QTest.qWait(90)
+assert not panel.veka.picture.isNull()
+panel.dispatch("dismiss")
 assert app.Reader('en').rec is not None
 assert 'porte' in app.translator_for('en','fr').cached('Open the door!').lower()
 with patch('updater.check',return_value=None):
-    view.dispatch('checkUpdates')
+    panel.dispatch('checkUpdates')
     for _ in range(100):
         QTest.qWait(20)
         if not panel.updates.task:
             break
-    assert panel.updates.isVisible() and 'à jour.' in panel.updates.message.text()
-    assert panel.updates.veka is not None
-    QTest.qWait(150)
-    assert panel.updates.grab().save("KotoLens-Updates.png")
-    panel.updates.veka.dispatch('dismiss')
-    assert not panel.updates.isVisible()
+    assert 'à jour.' in panel.updates.message
+    screenshot("Updates","Updates")
+    panel.dispatch('dismiss')
 h=panel.history
 h.add(('ja','en','こんにちは。','Hello.'))
 h.add(('en','fr','Where is the castle?', 'Où est le château ?'))
-view.dispatch('showHistory')
-QTest.qWait(250)
-assert h.veka is not None and h.isVisible()
-assert h.grab().save('KotoLens-History.png')
-h.veka.dispatch('older')
+panel.dispatch('showHistory')
+screenshot("History","History")
+QTest.keyClick(panel.veka,Qt.Key_Left)
 assert h.index==0
-h.veka.dispatch('newer')
+QTest.keyClick(panel.veka,Qt.Key_Right)
 assert h.index==1
-h.veka.dispatch('erase')
+panel.dispatch('erase')
 assert not h.entries
-h.veka.dispatch('dismiss')
-assert not h.isVisible()
+panel.dispatch('dismiss')
+assert panel.page=="KotoLens"
 reader=app.Reader()
 tr=app.Translator()
 assert tr.direct is not None
 assert 'never forgive' in tr.cached('お前を絶対に許さない！').lower()
 print(tr.many(['この武器はまだ装備できません。','君を信じている。']))
-view.timer.stop()
-view.ui.close()
+panel.release_view()
 print('Embedded Windows runtime and models OK')

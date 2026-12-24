@@ -1,4 +1,4 @@
-KotoLens 0.6.0 • Windows 11 x64 • Version expérimentale
+KotoLens 0.7.0 • Windows 11 x64 • Version expérimentale
 
 Extrais tout le ZIP dans un dossier court, par exemple C:\Jeux\KotoLens.
 Ouvre Essai.html dans ton navigateur, puis KotoLens.exe. Le lanceur non signé
@@ -13,6 +13,14 @@ aucune clé ni compte requis. Les langues supplémentaires se téléchargent une
 5. Alt + T arrête la capture et ouvre le panneau. Alt + T reprend dans la
    même zone. Arrête avant de changer de langue ou de zone. Pour quitter,
    ferme le panneau. Si un raccourci est pris, utilise la barre des tâches.
+
+Panneau compact
+
+Choisis les langues, puis Choisir la zone. Après une pause avec Alt + T, sélectionne 1, 2 ou 3 pour changer de zone. Chaque emplacement garde son cadre et ses protections RPG Maker. Modifier ou Alt + S redessine la zone active.
+
+Ouvre Réglages avec Ctrl + , pour changer le moteur, le masquage, le mode RPG Maker ou le regroupement des lignes. Échap revient au panneau principal. Les flèches gauche et droite parcourent l’historique.
+
+La conservation des zones au redémarrage est désactivée par défaut. Si tu l’actives, KotoLens enregistre les coordonnées et les protections, jamais les images. Il ignore les zones si la résolution ou la mise à l’échelle de l’écran principal a changé. Vérifie la position du jeu avant de relancer la traduction. Désactive l’historique pour arrêter d’ajouter des répliques. Utilise Effacer pour supprimer les anciennes.
 
 Panneau Veka
 Choisis les langues dans les menus puis le moteur dans le sélecteur segmenté. Le mode
@@ -97,8 +105,7 @@ Licence du modèle CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 Interface KotoLens.vk via le SDK Veka 0.98.0-261222.4 de TheMiniBoss.
 https://github.com/TheMiniBoss/Veka/releases/tag/v0.98.0-261222.4
 Le mode hôte Veka fournit les contrôles du panneau. Qt gère la fenêtre, les
-raccourcis et la superposition. Un panneau de secours est disponible si le
-moteur de rendu de Veka ne peut pas démarrer.
+raccourcis et la superposition. La bibliothèque veka.dll est indispensable.
 
 Mises à jour
 Arrête la traduction si nécessaire (Alt + T), puis clique sur Mises à jour.
@@ -115,7 +122,7 @@ Choisis la source et la traduction dans les deux menus Veka. Inverser échange l
 
 Le mode Auto utilise FuguMT pour le japonais vers l’anglais et Argos pour les autres étapes. Le passage par l’anglais peut réduire la précision. Japonais → anglais, japonais → français et anglais → français fonctionnent immédiatement. Pour les autres paires, accepte le téléchargement des modèles Argos à la première utilisation. Ils restent dans %LOCALAPPDATA%\KotoLens\languages après désinstallation. Seuls les modèles sont téléchargés, aucun texte du jeu n’est envoyé.
 
-Le moteur et le masquage se règlent par segments. La fenêtre des mises à jour est désormais rendue par Veka.
+Le moteur et le masquage se règlent par segments. Les mises à jour se trouvent dans le même panneau.
 
 Historique et performances
 

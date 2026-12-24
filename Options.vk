@@ -1,0 +1,55 @@
+view Options {
+    @State var motor = "auto"
+    @State var mask = "ink"
+    @State var rpg = false
+    @State var joined = true
+    @State var persist = false
+    @State var record = true
+    @Event engine(String)
+    @Event ink(String)
+    @Event protect
+    @Event joinLines
+    @Event saveZones
+    @Event logHistory
+    @Event forget
+    @Event dismiss
+    VStack(alignment: .leading, spacing: 12) {
+        HStack {
+            Text("Réglages").font(.headline)
+            Spacer()
+            Text(model.versionLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
+        }
+        Picker("Moteur", selection: $motor) {
+            Text("Auto").tag("auto")
+            Text("Argos").tag("argos")
+            Text("Ollama").tag("ollama")
+        }
+        .onChange(of: motor) { choice in emit engine(choice) }
+        Text(model.routeLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
+        Divider()
+        Picker("Masquage", selection: $mask) {
+            Text("Caractères").tag("ink")
+            Text("Rectangle").tag("box")
+        }
+        .onChange(of: mask) { choice in emit ink(choice) }
+        Toggle("Mode RPG Maker", isOn: $rpg)
+                .onChange(of: rpg) { choice in emit protect }
+        Toggle("Relier les lignes", isOn: $joined)
+            .disabled(model.lockJoin)
+            .onChange(of: joined) { choice in emit joinLines }
+        Divider()
+        Toggle("Retenir les zones au redémarrage", isOn: $persist)
+            .onChange(of: persist) { choice in emit saveZones }
+        Toggle("Garder un historique en mémoire", isOn: $record)
+            .onChange(of: record) { choice in emit logHistory }
+        Text("Alt + H   Masquer ou afficher la traduction").font(.footnote).foregroundStyle(.Foreground.secondary)
+        HStack {
+            Button(model.forget) { emit forget }.disabled(model.noZone)
+            Spacer()
+            Button("Terminé") { emit dismiss }.buttonStyle(.prominent)
+        }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.WindowBackground)
+}

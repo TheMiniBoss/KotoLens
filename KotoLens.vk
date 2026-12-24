@@ -2,30 +2,23 @@ view KotoLens {
     @State var src = "ja"
     @State var dst = "en"
     @State var saved = ""
-    @State var motor = "auto"
-    @State var mask = "ink"
-    @State var rpg = false
-    @State var joined = true
+    @State var slot = "one"
     @Event source(String)
     @Event language(String)
-    @Event engine(String)
-    @Event ink(String)
-    @Event protect
-    @Event joinLines
+    @Event profile(String)
     @Event selectArea
     @Event runLive
     @Event showHistory
     @Event checkUpdates
+    @Event options
+    @Event visibility
 
-    VStack(alignment: .leading, spacing: 14) {
-        HStack(spacing: 12) {
-            Image(systemName: "character.bubble").font(.title).foregroundStyle(.Tint)
-            Text("KotoLens").font(.title)
+    VStack(alignment: .leading, spacing: 10) {
+        HStack {
+            Text("KotoLens").font(.headline)
             Spacer()
-            Text("LOCAL").font(.caption).foregroundStyle(.Tint)
+            Text(model.status).font(.footnote).foregroundStyle(.Foreground.secondary)
         }
-        Text(model.status).font(.subheadline).foregroundStyle(.Foreground.secondary)
-        Divider()
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Source").font(.footnote).foregroundStyle(.Foreground.secondary)
@@ -65,43 +58,41 @@ view KotoLens {
                 .onChange(of: dst) { choice in emit language(choice) }
             }
         }
-        Picker("Moteur", selection: $motor) {
-            Text("Auto").tag("auto")
-            Text("Argos").tag("argos")
-            Text("Ollama").tag("ollama")
-        }
-        .disabled(model.running)
-        .onChange(of: motor) { choice in emit engine(choice) }
-        Text(model.routeLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
         Divider()
-        Picker("Masquage", selection: $mask) {
-            Text("Caractères").tag("ink")
-            Text("Rectangle").tag("box")
-        }
-        .disabled(model.running)
-        .onChange(of: mask) { choice in emit ink(choice) }
-        Toggle("Mode RPG Maker", isOn: $rpg)
+        HStack {
+            Picker("Zone", selection: $slot) {
+                Text("1").tag("one")
+                Text("2").tag("two")
+                Text("3").tag("three")
+            }
             .disabled(model.running)
-            .onChange(of: rpg) { choice in emit protect }
-        Toggle("Relier les lignes", isOn: $joined)
-            .disabled(model.lockJoin)
-            .onChange(of: joined) { choice in emit joinLines }
-        Divider()
-        Text(model.zone).font(.footnote).foregroundStyle(.Foreground.secondary)
-        HStack(spacing: 12) {
-            Button("Zone   Alt + S") { emit selectArea }.disabled(model.running)
+            .onChange(of: slot) { choice in emit profile(choice) }
+            Spacer()
+            Text(model.zone).font(.footnote).foregroundStyle(.Foreground.secondary)
+        }
+        HStack {
+            if model.running {
+                Button(model.visibility) { emit visibility }
+            } else {
+                if model.hasArea {
+                    Button("Modifier   Alt + S") { emit selectArea }
+                } else {
+                    Text(model.mode).font(.footnote).foregroundStyle(.Foreground.secondary)
+                }
+            }
             Spacer()
             Button(model.action) { emit runLive }.buttonStyle(.prominent).disabled(model.stopping)
         }
-        Text("Alt + H    Afficher ou masquer la traduction").font(.footnote).foregroundStyle(.Foreground.secondary)
+        Divider()
         HStack {
-            Text(model.versionLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
+            Button("Réglages") { emit options }.buttonStyle(.plain).disabled(model.running)
             Spacer()
-            Button("Historique") { emit showHistory }.disabled(model.running)
-            Button(model.updateLabel) { emit checkUpdates }.disabled(model.running)
+            Button("Historique") { emit showHistory }.buttonStyle(.plain).disabled(model.running)
+            Spacer()
+            Button(model.updateLabel) { emit checkUpdates }.buttonStyle(.plain).disabled(model.running)
         }
     }
-    .padding(24)
+    .padding(16)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.WindowBackground)
 }

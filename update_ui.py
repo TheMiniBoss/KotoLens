@@ -3,7 +3,7 @@ from urllib.error import HTTPError
 from PySide6.QtCore import QSettings, QThread, QTimer, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtCore import QUrl
-from PySide6.QtWidgets import QApplication, QWidget, QCheckBox, QDialog, QLabel, QProgressBar, QPushButton, QVBoxLayout
+from PySide6.QtCore import QObject
 import updater
 
 
@@ -34,13 +34,10 @@ class Task(QThread):
             self.error = "Vérification impossible. Vérifie la connexion et l’espace disque."
 
 
-class Updates(QDialog):
+class Updates(QObject):
     def __init__(self, panel):
         super().__init__(panel)
         self.panel = panel
-        self.setWindowTitle("KotoLens · Mises à jour")
-        self.setFixedWidth(390)
-        self.setModal(True)
         self.task = self.release = self.file = None
         self.aborting = False
         self.settings = QSettings("KotoLens", "KotoLens")
@@ -48,74 +45,45 @@ class Updates(QDialog):
         if previous:
             updater.cleanup_previous(previous)
             self.settings.remove("updates/previous")
-        self.veka = None
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0,0,0,0)
-        self.controls = QWidget()
-        outer.addWidget(self.controls)
-        layout = QVBoxLayout(self.controls)
-        layout.setContentsMargins(22,22,22,22)
-        layout.setSpacing(12)
-        title = QLabel("KotoLens  " + updater.VERSION)
-        title.setObjectName("title")
-        layout.addWidget(title)
-        self.message = QLabel("Recherche des versions sur GitHub, préversions incluses.")
-        self.message.setWordWrap(True)
-        layout.addWidget(self.message)
-        self.bar = QProgressBar()
-        self.bar.hide()
-        layout.addWidget(self.bar)
-        self.auto = QCheckBox("Vérifier au démarrage")
-        self.auto.setChecked(self.settings.value("updates/startup",False,type=bool))
-        self.auto.toggled.connect(lambda on:self.settings.setValue("updates/startup",on))
-        layout.addWidget(self.auto)
-        self.primary = QPushButton("Vérifier maintenant")
-        self.primary.setObjectName("main")
-        self.primary.clicked.connect(self.advance)
-        layout.addWidget(self.primary)
-        self.notes = notes = QPushButton("Voir les versions sur GitHub")
-        notes.clicked.connect(lambda:QDesktopServices.openUrl(QUrl(updater.RELEASES)))
-        layout.addWidget(notes)
-        self.cancel = QPushButton("Fermer")
-        self.cancel.clicked.connect(self.reject)
-        layout.addWidget(self.cancel)
-        if self.auto.isChecked():
+        self.message="Recherche sur GitHub…"
+        self.primary="Vérifier maintenant"
+        self.cancel="Fermer"
+        self.percent=0
+        self.auto=self.settings.value("updates/startup",False,type=bool)
+        if self.auto:
             QTimer.singleShot(1500,self.startup)
 
-    def use_veka(self, view):
-        try:
-            self.veka = view(self)
-        except (RuntimeError, ValueError, OSError, AttributeError):
-            return
-        self.veka.failed.connect(self.fallback)
-        self.controls.hide()
-        self.layout().addWidget(self.veka)
-        self.setFixedSize(self.veka.size())
-        self.veka.show()
-        QApplication.instance().aboutToQuit.connect(self.veka.ui.close)
+    def fields(self):
+        r=self.release
+        label=(f"Windows x64 · KotoLens-Update-{r.version}.exe · {r.size/1e6:.1f} Mo" if r else "")
+        return dict(installed=f"KotoLens {updater.VERSION}   ·   Windows x64",
+            message=self.message,checking=bool(self.task and not r),
+            downloading=bool(self.task and r),percent=f"{self.percent} %",fraction=self.percent/100.,
+            available=bool(r),fileLabel=label,cancel=self.cancel,
+            aborting=self.aborting,ready=not self.task,action=self.primary)
 
-    def fallback(self):
-        if self.veka:
-            self.veka.hide()
-            self.veka.ui.close()
-            self.veka = None
-            self.controls.show()
-            self.setMinimumHeight(0)
-            self.setMaximumHeight(16777215)
-            self.adjustSize()
+    def dispatch(self,action):
+        if action=="autoCheck":
+            self.auto=not self.auto
+            self.settings.setValue("updates/startup",self.auto)
+        elif action=="advance":
+            self.advance()
+        elif action=="dismiss" and not self.aborting:
+            self.reject()
+        elif action=="notes":
+            QDesktopServices.openUrl(QUrl(updater.RELEASES))
 
     def startup(self):
-        if not self.panel.live and self.auto.isChecked() and not self.isVisible() and not self.task and not self.release:
+        if self.auto and not self.panel.live and not self.task and not self.release and self.panel.page=="KotoLens":
             self.advance()
 
     def present(self):
-        if self.panel.live or self.panel.closing:
-            return
-        self.open()
-        if self.veka:
-            self.veka.tick()
+        self.panel.navigate("Updates")
         if not self.task and not self.release:
             self.advance()
+
+    def progress(self,n):
+        self.percent=n
 
     def advance(self):
         if self.task:
@@ -124,72 +92,65 @@ class Updates(QDialog):
             try:
                 updater.install(self.file,self.release)
             except (OSError, updater.UpdateError) as error:
-                self.message.setText(str(error))
+                self.message = str(error)
                 return
             self.settings.setValue("updates/previous",str(self.file))
             self.settings.sync()
             self.file = None
-            self.accept()
             self.panel.close()
             return
-        self.message.setText("Téléchargement depuis GitHub…" if self.release else "Recherche sur GitHub…")
-        self.primary.setEnabled(False)
-        self.cancel.setText("Annuler")
-        self.bar.setRange(0,100 if self.release else 0)
-        self.bar.setValue(0)
-        self.bar.show()
+        self.message = "Téléchargement depuis GitHub…" if self.release else "Recherche sur GitHub…"
+        self.cancel = "Annuler"
+        self.percent=0
         self.task = Task(self.release)
-        self.task.progress.connect(self.bar.setValue)
+        self.task.progress.connect(self.progress)
         self.task.finished.connect(self.finished_task)
         self.task.start()
 
     def finished_task(self):
         task,self.task = self.task,None
         task.deleteLater()
-        self.bar.hide()
-        self.primary.setEnabled(True)
-        self.cancel.setEnabled(True)
-        self.cancel.setText("Fermer")
+        self.cancel = "Fermer"
         if self.panel.closing or self.aborting:
             if task.release and task.result:
                 updater.cleanup(task.result)
             self.aborting = False
             if self.release:
-                self.primary.setText("Télécharger à nouveau")
-                self.message.setText("Téléchargement annulé.")
+                self.primary = "Télécharger à nouveau"
+                self.message = "Téléchargement annulé."
             self.reject()
             if self.panel.closing:
                 self.panel.close()
             return
         if task.error:
-            self.message.setText(task.error)
-            self.primary.setText("Réessayer")
+            self.message = task.error
+            self.primary = "Réessayer"
         elif task.release:
             self.file = task.result
-            self.message.setText("Empreinte SHA-256 vérifiée. KotoLens va se fermer et ouvrir l’assistant de mise à jour. Les modèles seront conservés.")
-            self.primary.setText("Fermer et installer")
-            self.cancel.setText("Plus tard")
+            self.message = "Empreinte SHA-256 vérifiée. KotoLens va se fermer et ouvrir l’assistant de mise à jour. Les modèles seront conservés."
+            self.primary = "Fermer et installer"
+            self.cancel = "Plus tard"
         elif task.result:
             self.release = task.result
             channel = "Préversion" if self.release.preview else "Version"
-            self.message.setText(f"{channel} {self.release.version} disponible sur GitHub. Le téléchargement commencera après ton accord.")
-            self.primary.setText(f"Télécharger · {self.release.size/1e6:.1f} Mo")
-            self.panel.update_button.setText(f"Version {self.release.version} disponible")
+            self.message = f"{channel} {self.release.version} disponible sur GitHub. Le téléchargement commencera après ton accord."
+            self.primary = f"Télécharger · {self.release.size/1e6:.1f} Mo"
+            self.panel.update_label=f"Installer {self.release.version}"
         else:
-            self.message.setText("KotoLens est à jour.")
-            self.primary.setText("Vérifier à nouveau")
+            self.message = "KotoLens est à jour."
+            self.primary = "Vérifier à nouveau"
 
     def reject(self):
         if self.task:
             self.aborting = True
             self.task.requestInterruption()
-            self.message.setText("Annulation en cours…")
-            self.cancel.setEnabled(False)
+            self.message = "Annulation en cours…"
             return
         if self.file:
             updater.cleanup(self.file)
             self.file = None
-            self.primary.setText("Télécharger à nouveau")
-            self.message.setText("Installation reportée. Relance le téléchargement quand tu veux.")
-            self.cancel.setText("Fermer")
-        super().reject()
+            self.primary = "Télécharger à nouveau"
+            self.message = "Installation reportée. Relance le téléchargement quand tu veux."
+            self.cancel = "Fermer"
+        if self.panel.page=="Updates" and not self.panel.closing:
+            self.panel.navigate("KotoLens")

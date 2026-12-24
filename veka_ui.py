@@ -53,7 +53,7 @@ class Veka:
             self.error()
         def receive(view,event,value,user):
             name=event.decode()
-            if name in ('source','language','engine','ink') and value:
+            if name in ('source','language','engine','ink','profile') and value:
                 buf=c.create_string_buffer(64)
                 self.data_text(value,buf,len(buf))
                 name+=':'+buf.value.decode()
@@ -107,11 +107,13 @@ class Veka:
             self.vk=None
 
 
-def fields(status='Prêt',route='FuguMT · Japonais → Anglais',rpg=False,
-           zone='Sélectionne la zone de dialogue',running=False,stopping=False,updates='Mises à jour'):
-    return dict(updateLabel=updates,versionLabel='v'+VERSION,status=status,routeLabel=route,
-                zone=zone,action='Arrêter   Alt + T' if running else 'Démarrer   Alt + T',
-                running=running,stopping=stopping,lockJoin=running or rpg)
+def fields(status="Prêt",zone="À définir",running=False,stopping=False,updates="Mises à jour",
+           has_area=False,hidden=False,rpg=False):
+    return dict(updateLabel=updates,status=status,zone=zone,hasArea=has_area,
+                action="Arrêter   Alt + T" if running else ("Démarrer   Alt + T" if has_area else "Choisir la zone"),
+                visibility="Afficher   Alt + H" if hidden else "Masquer   Alt + H",
+                mode="RPG Maker" if rpg else "Alt + S",
+                running=running,stopping=stopping)
 
 
 if __name__=='__main__':

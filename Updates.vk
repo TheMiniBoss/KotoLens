@@ -5,8 +5,8 @@ view Updates {
     @Event dismiss
     @Event notes
 
-    VStack(alignment: .leading, spacing: 16) {
-        Text("Mises à jour").font(.title)
+    VStack(alignment: .leading, spacing: 12) {
+        Text("Mises à jour").font(.headline)
         Text(model.installed).font(.subheadline).foregroundStyle(.Foreground.secondary)
         Divider()
         Text(model.message)
@@ -33,7 +33,7 @@ view Updates {
             }
         }
     }
-    .padding(24)
+    .padding(16)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.WindowBackground)
 }

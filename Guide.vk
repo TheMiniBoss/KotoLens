@@ -1,0 +1,10 @@
+view Guide {
+    HStack {
+        Spacer()
+        Text(model.hint).font(.subheadline)
+        Spacer()
+    }
+    .padding(10)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.WindowBackground)
+}

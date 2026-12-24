@@ -11,8 +11,8 @@ import math
 import mss
 from PySide6.QtCore import Qt, QRect, QThread, Signal, QTimer, QAbstractNativeEventFilter
 from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QLinearGradient, QRegion, QImage
-from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QComboBox,
-                               QVBoxLayout,QHBoxLayout,QMessageBox,QCheckBox,QDialog,QPlainTextEdit)
+from PySide6.QtWidgets import QApplication,QWidget
+import json
 from engine import GLOSSARY, clean_source, Reader, Translator, palette, cv2, np
 
 if sys.platform == 'win32':
@@ -33,6 +33,14 @@ class Selection(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setCursor(Qt.CrossCursor)
         self.reset(False)
+        self.guide=None
+        if sys.platform=="win32":
+            from veka_ui import Veka
+            self.guide=Veka(lambda action:None,"Guide")
+            self.guide.model(dict(hint="Sélection"))
+            self.guide.start()
+            self.guide_image=QImage()
+            QApplication.instance().aboutToQuit.connect(self.guide.close)
 
     def reset(self, rpg):
         self.rpg = rpg
@@ -58,17 +66,17 @@ class Selection(QWidget):
                 if rect.isValid():
                     p.fillRect(rect,QColor(190,55,20,110))
                     p.drawRect(rect)
-            note = 'Encadre les zones à protéger  •  Entrée pour lancer  •  Clic droit pour annuler le dernier cadre'
-            y = self.height()-54 if self.box.top()<self.height()/2 else 10
-            banner = QRect(0,y,self.width(),44)
-            p.fillRect(banner,QColor(14,24,46,242))
-            p.setPen(Qt.white)
-            p.setFont(QFont('Segoe UI',11))
-            p.drawText(banner,Qt.AlignCenter,note)
-        elif not self.drag.isValid():
-            p.setPen(Qt.white)
-            p.setFont(QFont('Segoe UI',15))
-            p.drawText(self.rect(),Qt.AlignCenter,'Encadre le dialogue à la souris     •     Échap pour annuler')
+        if self.guide and (self.box.isValid() or not self.drag.isValid()):
+            instruction=("Protège les portraits et les choix   ·   Entrée pour lancer   ·   Clic droit pour annuler"
+                         if self.box.isValid() else "Encadre le dialogue à la souris   ·   Échap pour annuler")
+            w=min(self.width(),620 if self.box.isValid() else 420)
+            y=self.height()-54 if self.box.isValid() and self.box.top()<self.height()/2 else 12
+            self.guide.model(dict(hint=instruction))
+            frame=self.guide.draw(w,42,self.devicePixelRatioF())
+            if frame:
+                pixels,width,height=frame
+                self.guide_image=QImage(pixels,width,height,width*4,QImage.Format_RGBA8888).copy()
+            p.drawImage(QRect((self.width()-w)//2,y,w,42),self.guide_image)
         p.end()
 
     def mousePressEvent(self,e):
@@ -504,32 +512,26 @@ class Keys(QAbstractNativeEventFilter):
 
 
 class VekaPanel(QWidget):
-    view="KotoLens"
-    dimensions=(460,620)
-
-    def initial(self):
-        return dict(src=self.panel.source.currentData(),dst=self.panel.lang.currentData())
-
     action=Signal(str)
-    failed=Signal()
+    sizes={"KotoLens":(384,284),"History":(384,412),"Options":(384,388),
+           "Updates":(384,394),"Notice":(384,242)}
 
-    def __init__(self,panel):
+    def __init__(self,panel,view):
         super().__init__(panel)
-        self.timer=QTimer(self)
-        self.hide()
-        from veka_ui import Veka,fields,Event
-        self.fields,self.Event=fields,Event
+        from veka_ui import Veka,Event
+        self.Event=Event
         self.panel=panel
+        self.timer=QTimer(self)
         self.action.connect(self.dispatch,Qt.QueuedConnection)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.ui=Veka(self.action.emit,self.view,self.initial())
+        self.ui=Veka(self.action.emit,view,panel.initial(view))
         self.picture=QImage()
         self.timer.timeout.connect(self.tick)
         try:
             self.sync()
             self.ui.start()
-            self.setFixedSize(*self.dimensions)
+            self.setFixedSize(*self.sizes[view])
             self.render_frame()
             if self.picture.isNull():
                 raise RuntimeError('Empty Veka surface')
@@ -538,39 +540,12 @@ class VekaPanel(QWidget):
             raise
 
     def sync(self):
-        p=self.panel
-        zone=(f'{p.zone.width()} × {p.zone.height()}   ·   {len(p.exclusions)} zone(s) protégée(s)'
-              if p.zone else 'Sélectionne le dialogue avec Alt + S')
-        self.ui.model(self.fields(p.status.text(),p.route_label(),
-            p.rpg.isChecked(),zone,bool(p.live),not p.go.isEnabled(),p.update_button.text()))
+        self.ui.model(self.panel.fields())
 
     def dispatch(self,action):
-        p=self.panel
-        if not self.ui.host or p.selector.isVisible() or p.updates.isVisible() or p.history.isVisible():
-            return
-        if action=='runLive' and p.go.isEnabled():
-            p.toggle()
-        elif p.live is None:
-            if action=='showHistory':
-                p.history.present()
-            elif action=='checkUpdates':
-                p.updates.present()
-            elif action=='selectArea':
-                p.select()
-            elif ':' in action:
-                key,value=action.split(':',1)
-                if key in ('source','language') and value in langs.NAMES:
-                    control=p.source if key=='source' else p.lang
-                    control.setCurrentIndex(control.findData(value))
-                elif key=='engine' and value in ('auto','argos','ollama'):
-                    p.motor.setCurrentIndex(('auto','argos','ollama').index(value))
-                elif key=='ink':
-                    p.compact.setChecked(value=='ink')
-            else:
-                check={'protect':p.rpg,'joinLines':p.group}.get(action)
-                if check and check.isEnabled():
-                    check.toggle()
-        self.tick()
+        if self.ui.host and self.panel.veka is self and not self.panel.selector.isVisible():
+            self.panel.dispatch(action)
+            self.tick()
 
     def render_frame(self):
         frame=self.ui.draw(self.width(),self.height(),self.devicePixelRatioF())
@@ -587,7 +562,8 @@ class VekaPanel(QWidget):
             if self.ui.host_needs_frame(self.ui.host) or self.ui.size[-1]!=self.devicePixelRatioF():
                 self.render_frame()
         except (RuntimeError,OSError,ValueError):
-            self.failed.emit()
+            self.timer.stop()
+            raise
 
     def paintEvent(self,event):
         painter=QPainter(self)
@@ -633,6 +609,16 @@ class VekaPanel(QWidget):
 
     def event(self,e):
         from PySide6.QtCore import QEvent
+        if e.type()==QEvent.KeyPress:
+            if e.key()==Qt.Key_Escape and self.panel.page!='KotoLens':
+                self.dispatch('dismiss')
+                return True
+            if self.panel.page=='History' and e.key() in (Qt.Key_Left,Qt.Key_Right):
+                self.dispatch('older' if e.key()==Qt.Key_Left else 'newer')
+                return True
+            if e.key()==Qt.Key_Comma and e.modifiers() & Qt.ControlModifier and self.panel.page=='KotoLens':
+                self.dispatch('options')
+                return True
         if e.type() in (QEvent.KeyPress,QEvent.KeyRelease):
             keys={Qt.Key_Tab:1114113,Qt.Key_Backtab:1114113,Qt.Key_Return:1114112,
                   Qt.Key_Enter:1114112,Qt.Key_Space:32,Qt.Key_Escape:1114114}
@@ -642,90 +628,23 @@ class VekaPanel(QWidget):
         return super().event(e)
 
 
-class VekaUpdates(VekaPanel):
-    view="Updates"
-    dimensions=(460,456)
-
-    def initial(self):
-        return dict(startup=str(self.panel.auto.isChecked()).lower())
-
-    def sync(self):
-        d=self.panel
-        release=d.release
-        percent=max(0,d.bar.value())
-        label=(f"Windows x64 · KotoLens-Update-{release.version}.exe · {release.size/1e6:.1f} Mo"
-               if release else "")
-        self.ui.model(dict(installed=f"KotoLens {VERSION}   ·   Windows x64",
-            message=d.message.text(),checking=bool(d.task and not release),
-            downloading=bool(d.task and release),percent=f"{percent} %",fraction=percent/100.,
-            available=bool(release),fileLabel=label,cancel=d.cancel.text(),
-            aborting=d.aborting,ready=not d.task,action=d.primary.text()))
-
-    def dispatch(self,action):
-        d=self.panel
-        if not self.ui.host or not d.isVisible():
-            return
-        control={'autoCheck':d.auto,'advance':d.primary,'dismiss':d.cancel,'notes':d.notes}.get(action)
-        if control and control.isEnabled():
-            control.click()
-        self.tick()
-
-    def event(self,e):
-        from PySide6.QtCore import QEvent
-        if e.type()==QEvent.KeyPress and e.key()==Qt.Key_Escape:
-            self.panel.reject()
-            return True
-        return super().event(e)
-
-
-class VekaHistory(VekaUpdates):
-    view="History"
-    dimensions=(510,520)
-
-    def initial(self):
-        return {}
-
-    def sync(self):
-        self.ui.model(self.panel.fields())
-
-    def dispatch(self,action):
-        if self.ui.host and self.panel.isVisible():
-            self.panel.perform(action)
-            self.tick()
-
-
-class History(QDialog):
+class History:
     def __init__(self,panel):
-        super().__init__(panel)
-        self.setWindowTitle("KotoLens · Historique")
-        self.setModal(True)
+        self.panel=panel
         self.entries=[]
         self.index=0
-        self.veka=None
-        self.hint="50 derniers dialogues · Effacés à la fermeture de KotoLens"
-        self.outer=QVBoxLayout(self)
-        self.outer.setContentsMargins(0,0,0,0)
-        self.controls=QWidget()
-        self.outer.addWidget(self.controls)
-        layout=QVBoxLayout(self.controls)
-        self.text=QPlainTextEdit()
-        self.text.setReadOnly(True)
-        layout.addWidget(self.text)
-        self.buttons={}
-        for pair in [(('older','Précédent'),('newer','Suivant')),
-                     (('copyOriginal','Copier l’original'),('copyResult','Copier la traduction')),
-                     (('erase','Effacer'),('dismiss','Fermer'))]:
-            line=QHBoxLayout()
-            for key,label in pair:
-                button=QPushButton(label)
-                button.clicked.connect(lambda _,k=key:self.perform(k))
-                line.addWidget(button)
-                self.buttons[key]=button
-            layout.addLayout(line)
-        self.setFixedSize(510,520)
+        self.hint=""
+
+    def present(self):
+        self.index=max(0,len(self.entries)-1)
+        self.hint=self.description()
+        self.panel.navigate("History")
+
+    def description(self):
+        return "50 dialogues en mémoire" if self.panel.record else "Historique désactivé dans Réglages"
 
     def add(self,item):
-        if not self.entries or item!=self.entries[-1]:
+        if self.panel.record and (not self.entries or item!=self.entries[-1]):
             self.entries.append(item)
             del self.entries[:-50]
 
@@ -736,49 +655,13 @@ class History(QDialog):
             source=langs.NAMES.get(a,''),target=langs.NAMES.get(b,''),original=raw,result=result,
             first=self.index==0,last=self.index>=n-1,empty=not n)
 
-    def present(self):
-        if self.parent().live:
-            return
-        self.hint="50 derniers dialogues · Effacés à la fermeture de KotoLens"
-        self.index=max(0,len(self.entries)-1)
-        if self.parent().veka and not self.veka:
-            try:
-                self.veka=VekaHistory(self)
-            except (RuntimeError, ValueError, OSError, AttributeError):
-                self.veka=None
-            if self.veka:
-                self.controls.hide()
-                self.outer.addWidget(self.veka)
-                self.veka.failed.connect(self.fallback,Qt.QueuedConnection)
-                QApplication.instance().aboutToQuit.connect(self.veka.ui.close)
-                self.veka.show()
-        self.open()
-        self.refresh()
-
-    def fallback(self):
-        if self.veka:
-            self.veka.hide()
-            self.veka.ui.close()
-            self.veka=None
-            self.controls.show()
-            self.refresh()
-
-    def refresh(self):
-        if self.veka:
-            self.veka.tick()
-            return
-        f=self.fields()
-        self.text.setPlainText('\n\n'.join(f[k] for k in ('position','source','original','target','result','hint')))
-        for key,flag in [('older','first'),('newer','last'),('copyOriginal','empty'),('copyResult','empty'),('erase','empty')]:
-            self.buttons[key].setDisabled(f[flag])
-
     def perform(self,action):
         if action=='dismiss':
-            self.reject()
+            self.panel.navigate('KotoLens')
             return
         if not self.entries:
             return
-        self.hint="50 derniers dialogues · Effacés à la fermeture de KotoLens"
+        self.hint=self.description()
         if action=='older':
             self.index=max(0,self.index-1)
         elif action=='newer':
@@ -788,134 +671,214 @@ class History(QDialog):
             self.hint='Original copié' if action=='copyOriginal' else 'Traduction copiée'
         elif action=='erase':
             self.entries.clear()
-            self.parent().layer.rows=[]
+            self.panel.layer.rows=[]
             self.index=0
-            self.parent().session=Session()
+            self.panel.session=Session()
             self.hint='Historique et caches effacés'
-        self.refresh()
+
+
+SLOTS=('one','two','three')
+MOTORS=('auto','argos','ollama')
 
 
 class Panel(QWidget):
-    def __init__(self):
+    def __init__(self,preferences=None):
         super().__init__()
         self.setWindowTitle(f'KotoLens {VERSION}')
-        self.setFixedWidth(410)
-        self.zone=None
-        self.exclusions=[]
-        self.live=None
+        self.live=self.veka=None
+        self.closing=self.stopping=False
         self.session=Session()
         self.layer=Layer()
         self.selector=Selection()
         self.selector.selected.connect(self.chosen)
         self.selector.cancelled.connect(self.restore)
-        self.layer.hidden_text=False
-        self.closing=False
-        self.setStyleSheet("""
-            QWidget {background:#f5f7fb;color:#17233a;font: 14px 'Segoe UI';}
-            QLabel#title {font: bold 28px 'Segoe UI';}
-            QLabel#hint {color:#50627a;font-size:13px;}
-            QComboBox,QPushButton {background:white;border:1px solid #d5dfea;border-radius:8px;padding:10px;}
-            QPushButton:hover,QComboBox:hover {border-color:#14766c;}
-            QPushButton#main {background:#086a60;color:white;font-weight:600;padding:13px;}
-            QPushButton#main:hover {background:#07564d;}
-            QPushButton:disabled,QComboBox:disabled {color:#8190a3;}
-            QCheckBox {padding:4px 0;}
-        """)
-        layout=QVBoxLayout(self)
-        layout.setContentsMargins(25,23,25,24)
-        layout.setSpacing(13)
-        title=QLabel('KotoLens')
-        title.setObjectName('title')
-        layout.addWidget(title)
-        self.status=QLabel('Local   •   Prêt à sélectionner une zone')
-        self.status.setStyleSheet('color:#086a60')
-        layout.addWidget(self.status)
-        self.preferences=QSettings("KotoLens","KotoLens")
-        self.source,self.lang=QComboBox(),QComboBox()
-        for control,key,default in [(self.source,'Source','ja'),(self.lang,'Traduction','en')]:
-            for code,label in langs.NAMES.items():
-                control.addItem(key+'   ·   '+label,code)
+        self.status='Prêt'
+        self.update_label='Mises à jour'
+        self.page='KotoLens'
+        self.preferences=preferences or QSettings("KotoLens","KotoLens")
+        def read(key,allowed,default):
             value=self.preferences.value(key,default)
-            control.setCurrentIndex(control.findData(value if value in langs.NAMES else default))
-        self.source.currentIndexChanged.connect(self.remember)
-        self.lang.currentIndexChanged.connect(self.remember)
-        self.swap=QPushButton("Inverser les langues")
-        self.swap.clicked.connect(self.reverse)
-        layout.addWidget(self.source)
-        self.motor=QComboBox()
-        self.motor.addItems(['Auto   ·   FuguMT ou Argos','Argos   ·   Rapide','Ollama   ·   Qwen 2.5 3B'])
-        layout.addSpacing(4)
-        layout.addWidget(self.lang)
-        layout.addWidget(self.swap)
-        layout.addWidget(self.motor)
-        self.compact=QCheckBox('Affichage discret · Sans fond rectangulaire')
-        self.compact.setChecked(True)
-        layout.addWidget(self.compact)
-        self.group=QCheckBox('Relier les phrases sur plusieurs lignes')
-        self.group.setChecked(True)
-        self.rpg=QCheckBox('RPG Maker · Protéger les portraits et les choix')
-        self.rpg.toggled.connect(self.change_mode)
-        layout.addWidget(self.rpg)
-        layout.addWidget(self.group)
-        self.pick=QPushButton('Sélectionner la zone     Alt + S')
-        self.pick.clicked.connect(self.select)
-        layout.addWidget(self.pick)
-        self.go=QPushButton('Démarrer     Alt + T')
-        self.go.setObjectName('main')
-        self.go.clicked.connect(self.toggle)
-        layout.addWidget(self.go)
-        hint=QLabel('Alt + H   Afficher ou masquer la traduction')
-        hint.setObjectName('hint')
-        layout.addWidget(hint)
+            return value if value in allowed else default
+        self.source=read('Source',langs.NAMES,'ja')
+        self.lang=read('Traduction',langs.NAMES,'en')
+        self.motor=read('motor',MOTORS,'auto')
+        self.slot=read('slot',SLOTS,'one')
+        for key in ('persist','record','compact','group','rpg'):
+            setattr(self,key,self.preferences.value(key,key in ('compact','group','record'),type=bool))
+        self.zones={}
+        self.load_zones()
+        self.apply_slot()
         self.history=History(self)
-        self.history_button=QPushButton("Historique")
-        self.history_button.clicked.connect(self.history.present)
-        layout.addWidget(self.history_button)
-        self.update_button=QPushButton("Mises à jour")
-        layout.addWidget(self.update_button)
         self.updates=Updates(self)
-        self.update_button.clicked.connect(self.updates.present)
-        self.veka=None
-        if sys.platform=='win32':
-            try:
-                self.veka=VekaPanel(self)
-            except (ImportError,RuntimeError,OSError,ValueError,AttributeError):
-                if sys.stderr:
-                    import traceback
-                    traceback.print_exc()
-                self.setWindowTitle(f'KotoLens {VERSION} · Interface de secours')
-                return
-            self.veka.failed.connect(self.fallback,Qt.QueuedConnection)
-            self.setFixedSize(self.veka.size())
-            for i in range(layout.count()):
-                widget=layout.itemAt(i).widget()
-                if widget:
-                    widget.hide()
-            self.veka.move(0,0)
-            self.veka.show()
-            self.updates.use_veka(VekaUpdates)
-            QApplication.instance().aboutToQuit.connect(self.veka.ui.close)
+        self.navigate('KotoLens')
+        QApplication.instance().aboutToQuit.connect(self.release_view)
 
-    def fallback(self):
-        if not self.veka:
+    def screen_key(self):
+        screen=QApplication.primaryScreen()
+        return [*screen.geometry().getRect(),screen.devicePixelRatio()]
+
+    def load_zones(self):
+        if not self.persist:
             return
-        self.veka.hide()
-        self.veka.ui.close()
-        self.veka=None
-        self.setWindowTitle(f'KotoLens {VERSION} · Interface de secours')
-        self.setMinimumHeight(0)
-        self.setMaximumHeight(16777215)
-        for i in range(self.layout().count()):
-            widget=self.layout().itemAt(i).widget()
-            if widget:
-                widget.show()
-        self.adjustSize()
+        try:
+            data=json.loads(self.preferences.value('zones','{}',type=str))
+            if data['screen']!=self.screen_key():
+                return
+            for key,entry in data['slots'].items():
+                if key not in SLOTS or type(entry['rpg'])!=bool:
+                    continue
+                zone=QRect(*entry['box'])
+                bounds=QRect(0,0,zone.width(),zone.height())
+                masks=[QRect(*r) for r in entry['masks']]
+                if (zone.width()>=60 and zone.height()>=24 and
+                        QApplication.primaryScreen().geometry().contains(zone) and
+                        all(r.isValid() and bounds.contains(r) for r in masks)):
+                    self.zones[key]=(zone,masks,entry['rpg'],data['screen'])
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            self.zones.clear()
 
-    def change_mode(self, enabled):
+    def save_zones(self):
+        if not self.persist:
+            self.preferences.remove('zones')
+            return
+        screen=self.screen_key()
+        slots={key:dict(box=z.getRect(),masks=[r.getRect() for r in masks],rpg=rpg)
+               for key,(z,masks,rpg,display) in self.zones.items() if display==screen}
+        self.preferences.setValue('zones',json.dumps(dict(screen=screen,slots=slots)))
+
+    def apply_slot(self):
         self.zone=None
         self.exclusions=[]
-        self.pick.setText('Sélectionner la zone     Alt + S')
-        self.group.setEnabled(not enabled)
+        if self.slot in self.zones:
+            zone,masks,rpg,screen=self.zones[self.slot]
+            if screen==self.screen_key():
+                self.zone,self.exclusions,self.rpg=zone,masks,rpg
+            else:
+                self.zones.pop(self.slot)
+                self.status="Écran modifié"
+
+    def initial(self,page):
+        if page=='KotoLens':
+            return dict(src=self.source,dst=self.lang,slot=self.slot)
+        if page=='Updates':
+            return dict(startup=str(self.updates.auto).lower())
+        if page=='Options':
+            return dict(motor=self.motor,mask='ink' if self.compact else 'box',
+                        rpg=str(self.rpg).lower(),joined=str(self.group).lower(),
+                        persist=str(self.persist).lower(),record=str(self.record).lower())
+        return {}
+
+    def fields(self):
+        if self.page=='History':
+            return self.history.fields()
+        if self.page=='Updates':
+            return self.updates.fields()
+        if self.page=='Notice':
+            return self.notice
+        if self.page=='Options':
+            return dict(versionLabel='v'+VERSION,routeLabel=self.route_label(),lockJoin=self.rpg,
+                        forget=f'Oublier la zone {SLOTS.index(self.slot)+1}',noZone=self.slot not in self.zones)
+        from veka_ui import fields
+        zone=f'{self.zone.width()} × {self.zone.height()}' if self.zone else 'À définir'
+        if self.rpg:
+            zone+=' · RPG' + (f' ({len(self.exclusions)})' if self.exclusions else '')
+        return fields(self.status,zone,bool(self.live),self.stopping,self.update_label,
+                      bool(self.zone),self.layer.hidden_text,self.rpg)
+
+    def release_view(self):
+        if self.veka:
+            self.veka.timer.stop()
+            self.veka.hide()
+            self.veka.ui.close()
+            self.veka.deleteLater()
+            self.veka=None
+
+    def navigate(self,page):
+        self.release_view()
+        self.page=page
+        if sys.platform!='win32':
+            return
+        self.veka=VekaPanel(self,page)
+        self.setFixedSize(self.veka.size())
+        self.veka.show()
+        self.veka.setFocus()
+        area=self.screen().availableGeometry()
+        if self.isVisible() and self.frameGeometry().bottom()>area.bottom():
+            self.move(self.x(),max(area.top(),self.y()+area.bottom()-self.frameGeometry().bottom()))
+
+    def inform(self,title,message,confirm=False):
+        self.notice=dict(title=title,message=message,confirm=confirm,action='Télécharger' if confirm else 'Fermer')
+        self.navigate('Notice')
+
+    def dispatch(self,action):
+        if self.page=='History':
+            self.history.perform(action)
+            return
+        if self.page=='Updates':
+            self.updates.dispatch(action)
+            return
+        if action=='dismiss':
+            self.navigate('KotoLens')
+            return
+        if self.page=='Notice':
+            if action=='accept':
+                accepted=self.notice['confirm']
+                self.navigate('KotoLens')
+                if accepted:
+                    self.toggle(approved=True)
+            return
+        if action=='runLive' and not self.stopping:
+            self.toggle()
+        elif action=='visibility':
+            self.hide_text()
+        elif not self.live:
+            if action=='showHistory':
+                self.history.present()
+            elif action=='checkUpdates':
+                self.updates.present()
+            elif action=='options':
+                self.navigate('Options')
+            elif action=='selectArea':
+                self.select()
+            elif action=='forget':
+                self.zones.pop(self.slot,None)
+                self.apply_slot()
+                self.save_zones()
+            elif ':' in action:
+                key,value=action.split(':',1)
+                if key in ('source','language') and value in langs.NAMES:
+                    setattr(self,'source' if key=='source' else 'lang',value)
+                    if self.source!=self.lang:
+                        self.preferences.setValue('Source',self.source)
+                        self.preferences.setValue('Traduction',self.lang)
+                        self.status='Prêt'
+                    else:
+                        self.status='Langues identiques'
+                elif key=='profile' and value in SLOTS:
+                    self.slot=value
+                    self.preferences.setValue('slot',value)
+                    self.status='Prêt'
+                    self.apply_slot()
+                elif key=='engine' and value in MOTORS:
+                    self.motor=value
+                    self.preferences.setValue('motor',value)
+                elif key=='ink' and value in ('ink','box'):
+                    self.compact=value=='ink'
+                    self.preferences.setValue('compact',self.compact)
+            elif action in ('protect','joinLines','saveZones','logHistory'):
+                key={'protect':'rpg','joinLines':'group','saveZones':'persist','logHistory':'record'}[action]
+                if key=='group' and self.rpg:
+                    return
+                setattr(self,key,not getattr(self,key))
+                self.preferences.setValue(key,getattr(self,key))
+                if key=='rpg':
+                    if self.slot in self.zones and self.zones[self.slot][2]==self.rpg:
+                        self.apply_slot()
+                    else:
+                        self.zone=None
+                        self.exclusions=[]
+                if key in ('rpg','persist'):
+                    self.save_zones()
 
     def restore(self):
         self.showNormal()
@@ -923,20 +886,21 @@ class Panel(QWidget):
         self.activateWindow()
 
     def select(self):
-        if self.live or self.selector.isVisible() or self.updates.isVisible() or self.history.isVisible():
+        if self.live or self.selector.isVisible() or self.page!='KotoLens':
             return
         self.hide()
         s=self.selector
-        s.reset(self.rpg.isChecked())
+        s.reset(self.rpg)
         s.setGeometry(QApplication.primaryScreen().geometry())
         s.show()
         s.activateWindow()
 
     def chosen(self,zone):
-        self.zone=zone
         origin=self.selector.box.topLeft()
-        self.exclusions=[r.translated(-origin.x(),-origin.y()) for r in self.selector.exclusions]
-        self.pick.setText(f'Zone {zone.width()} × {zone.height()}    ·    Modifier    Alt + S')
+        masks=[r.translated(-origin.x(),-origin.y()) for r in self.selector.exclusions]
+        self.zones[self.slot]=(zone,masks,self.rpg,self.screen_key())
+        self.save_zones()
+        self.apply_slot()
         self.toggle()
 
     def hide_text(self):
@@ -944,33 +908,35 @@ class Panel(QWidget):
             self.layer.hidden_text=not self.layer.hidden_text
             self.layer.update()
 
-    def toggle(self):
-        if self.selector.isVisible() or self.updates.isVisible() or self.history.isVisible():
+    def toggle(self,approved=False):
+        if self.selector.isVisible() or self.page!='KotoLens':
             return
         if self.live:
             self.live.requestInterruption()
             self.layer.hide()
-            self.status.setText('Arrêt…')
-            self.go.setEnabled(False)
+            self.status='Arrêt…'
+            self.stopping=True
             return
-        if self.zone is None:
-            self.select()
-            return
-        source,target=self.source.currentData(),self.lang.currentData()
+        source,target=self.source,self.lang
         if source==target:
             self.restore()
-            QMessageBox.information(self,'Langues','Choisis deux langues différentes.')
+            self.inform('Langues','Choisis deux langues différentes.')
+            return
+        if self.zone is not None:
+            self.apply_slot()
+        if self.zone is None:
+            self.select()
             return
         packs=langs.missing(source,target)
         if packs:
             self.restore()
-            size=sum(langs.PACKS[k][1] for k in packs)/1e6
-            prompt=f"{self.route_label()}\nTélécharger les modèles Argos manquants ({size:.1f} Mo) ? Ils resteront disponibles hors ligne."
-            if QMessageBox.question(self,"Langues hors ligne",prompt)!=QMessageBox.Yes:
+            if not approved:
+                size=sum(langs.PACKS[k][1] for k in packs)/1e6
+                self.inform('Langues hors ligne',f"{self.route_label()}\nTélécharger les modèles Argos ({size:.1f} Mo) ? Ils resteront disponibles hors ligne.",True)
                 return
         self.layer.hidden_text=False
         self.layer.rows=[]
-        self.layer.rpg=self.rpg.isChecked()
+        self.layer.rpg=self.rpg
         self.layer.exclusions=self.exclusions
         self.layer.setGeometry(self.zone)
         self.layer.show()
@@ -979,83 +945,69 @@ class Panel(QWidget):
         except RuntimeError as err:
             self.layer.hide()
             self.restore()
-            QMessageBox.warning(self,'Capture',str(err))
+            self.inform('Capture',str(err))
             return
         masks=physical_masks(self.exclusions,self.layer.ratio,area['width'],area['height'])
-        self.live=Live(area,target=="fr",self.motor.currentIndex()==2,
-                       self.group.isChecked(),self.motor.currentIndex()!=1,self.layer.rpg,masks,self.compact.isChecked(),source,target,packs,self.session)
+        self.live=Live(area,target=="fr",self.motor=='ollama',self.group,self.motor!='argos',
+                       self.rpg,masks,self.compact,source,target,packs,self.session)
         self.live.dialogue.connect(self.history.add)
-        self.live.progress.connect(self.status.setText)
+        self.live.progress.connect(self.progress)
         self.live.prepared.connect(self.minimize_ready)
         self.live.output.connect(self.display)
         self.live.failed.connect(self.error)
         self.live.finished.connect(self.stopped)
-        self.settings(False)
-        self.status.setText('Chargement des modèles…')
+        self.status='Chargement…'
         self.live.start()
+
+    def progress(self,message):
+        if not self.stopping:
+            self.status=message
 
     def minimize_ready(self):
         if self.live and not self.live.isInterruptionRequested():
             self.showMinimized()
 
-    def reverse(self):
-        a,b=self.source.currentIndex(),self.lang.currentIndex()
-        self.source.setCurrentIndex(b)
-        self.lang.setCurrentIndex(a)
-
-    def remember(self):
-        a,b=self.source.currentData(),self.lang.currentData()
-        if a!=b:
-            self.preferences.setValue('Source',a)
-            self.preferences.setValue('Traduction',b)
-
     def route_label(self):
-        a,b=self.source.currentData(),self.lang.currentData()
+        a,b=self.source,self.lang
         if a==b:
             return 'Choisis deux langues différentes'
-        via=' → Anglais' if 'en' not in (a,b) and self.motor.currentIndex()!=2 else ''
-        name=('FuguMT' if a=='ja' else 'Argos','Argos','Ollama')[self.motor.currentIndex()]
-        return f'{name}   ·   {langs.NAMES[a]}{via} → {langs.NAMES[b]}' 
-
-    def settings(self,enabled):
-        for widget in (self.source,self.swap,self.lang,self.motor,self.compact,self.rpg,self.pick,self.update_button,self.history_button):
-            widget.setEnabled(enabled)
-        self.group.setEnabled(enabled and not self.rpg.isChecked())
-        self.go.setText('Démarrer     Alt + T' if enabled else 'Arrêter     Alt + T')
+        via=' → Anglais' if 'en' not in (a,b) and self.motor!='ollama' else ''
+        name={'auto':'FuguMT' if a=='ja' else 'Argos','argos':'Argos','ollama':'Ollama'}[self.motor]
+        return f'{name}   ·   {langs.NAMES[a]}{via} → {langs.NAMES[b]}'
 
     def display(self,rows,state):
-        if self.live and not self.live.isInterruptionRequested():
+        if self.live and not self.stopping:
             self.layer.rows=rows
             self.layer.update()
-            self.status.setText(state)
+            self.status=state
 
     def error(self,message):
         self.layer.hide()
-        self.restore()
-        QMessageBox.warning(self,'KotoLens',message)
+        if not self.closing:
+            self.inform('Traduction interrompue',message)
 
     def stopped(self):
         self.layer.hide()
         self.live.deleteLater()
         self.live=None
-        self.settings(True)
-        self.go.setEnabled(True)
-        self.status.setText('Local   •   En pause')
+        self.stopping=False
+        self.status='En pause'
         if self.closing:
             self.close()
         else:
             self.restore()
 
     def closeEvent(self,event):
+        self.closing=True
         if self.updates.task:
-            self.closing=True
             self.updates.reject()
             event.ignore()
         elif self.live:
-            self.closing=True
-            self.toggle()
+            self.live.requestInterruption()
             event.ignore()
         else:
+            self.updates.reject()
+            self.release_view()
             QApplication.quit()
 
 
@@ -1067,7 +1019,7 @@ if __name__=='__main__':
     keys=Keys(panel)
     app.installNativeEventFilter(keys)
     if len(keys.ids)!=3:
-        QMessageBox.information(panel,'Raccourcis','Raccourci déjà utilisé : '+', '.join('Alt + '+k for i,k in enumerate('TSH',1) if i not in keys.ids))
+        panel.inform('Raccourcis','Raccourci déjà utilisé : '+', '.join('Alt + '+k for i,k in enumerate('TSH',1) if i not in keys.ids))
     app.exec()
     for i in keys.ids:
         user.UnregisterHotKey(None,i)

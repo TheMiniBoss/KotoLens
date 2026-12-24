@@ -5,9 +5,9 @@ view History {
     @Event copyResult
     @Event erase
     @Event dismiss
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 12) {
         HStack {
-            Text("Historique").font(.title)
+            Text("Historique").font(.headline)
             Spacer()
             Text(model.position).foregroundStyle(.Foreground.secondary)
         }
@@ -28,9 +28,9 @@ view History {
             Button("Suivant") { emit newer }.disabled(model.last)
         }
         HStack {
-            Button("Copier l’original") { emit copyOriginal }.disabled(model.empty)
+            Button("Copier la source") { emit copyOriginal }.disabled(model.empty)
             Spacer()
-            Button("Copier la traduction") { emit copyResult }.disabled(model.empty)
+            Button("Copier le résultat") { emit copyResult }.disabled(model.empty)
         }
         Divider()
         HStack {
@@ -39,7 +39,7 @@ view History {
             Button("Fermer") { emit dismiss }
         }
     }
-    .padding(24)
+    .padding(16)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.WindowBackground)
 }

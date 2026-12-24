@@ -1,8 +1,16 @@
 ### Installation
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis KotoLens 0.2.0, 0.2.1 ou 0.3.0, ferme l’application et lance **KotoLens-Update-0.6.0.exe**. Si tu utilises la version portable, choisis le dossier de KotoLens.exe.
+- Depuis KotoLens 0.2.0, 0.2.1 ou 0.3.0, ferme l’application et lance **KotoLens-Update-0.7.0.exe**. Si tu utilises la version portable, choisis le dossier de KotoLens.exe.
 - Pour une nouvelle installation ou une version plus ancienne, lance **KotoLens-Setup.exe**. Tu peux aussi extraire le ZIP portable.
+
+### Panneau compact
+
+Choisis les langues, puis **Choisir la zone**. Après une pause avec **Alt + T**, sélectionne **1**, **2** ou **3** pour changer de zone. Chaque emplacement garde son cadre et ses protections RPG Maker. **Modifier** ou **Alt + S** redessine la zone active.
+
+Ouvre **Réglages** avec **Ctrl + ,** pour changer le moteur, le masquage, le mode RPG Maker ou le regroupement des lignes. **Échap** revient au panneau principal. Les flèches gauche et droite parcourent l’historique.
+
+La conservation des zones au redémarrage est désactivée par défaut. Si tu l’actives, KotoLens enregistre les coordonnées et les protections, jamais les images. Il ignore les zones si la résolution ou la mise à l’échelle de l’écran principal a changé. Vérifie la position du jeu avant de relancer la traduction. Désactive l’historique pour arrêter d’ajouter des répliques. Utilise **Effacer** pour supprimer les anciennes.
 
 ### Historique et performances
 
@@ -16,7 +24,7 @@ Choisis la source et la traduction dans les deux menus Veka. **Inverser** échan
 
 Le mode **Auto** utilise FuguMT pour le japonais vers l’anglais et Argos pour les autres étapes. Le passage par l’anglais peut réduire la précision. Japonais → anglais, japonais → français et anglais → français fonctionnent immédiatement. Pour les autres paires, accepte le téléchargement des modèles Argos à la première utilisation. Ils restent dans `%LOCALAPPDATA%\KotoLens\languages` après désinstallation. Seuls les modèles sont téléchargés, aucun texte du jeu n’est envoyé.
 
-Le moteur et le masquage se règlent par segments. La fenêtre des mises à jour est désormais rendue par Veka.
+Les réglages, les confirmations, l’historique et les mises à jour utilisent le même panneau Veka.
 
 ### Mises à jour intégrées
 
@@ -32,4 +40,4 @@ Le panneau est écrit en [Veka](https://github.com/TheMiniBoss/Veka). Clique sur
 - Traduction par lots, cache des lignes reconnues et vérifications des nombres et de certaines négations.
 - Le français passe par l’anglais. Les dialogues ambigus, les noms propres et les polices stylisées peuvent encore donner des erreurs. La latence varie selon la zone et le PC.
 
-Préversion Windows non signée. Le jeu en conditions réelles reste à tester. [Guide et crédits](https://github.com/TheMiniBoss/KotoLens/blob/v0.6.0/LIRE-MOI.txt).
+Préversion Windows non signée. Le jeu en conditions réelles reste à tester. [Guide et crédits](https://github.com/TheMiniBoss/KotoLens/blob/v0.7.0/LIRE-MOI.txt).

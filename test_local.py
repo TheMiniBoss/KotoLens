@@ -22,6 +22,59 @@ def dialogue(text):
 
 
 class TestLocal(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.prefs=app.QSettings(os.path.join(self.temp.name,'prefs.ini'),app.QSettings.IniFormat)
+
+    def test_slots(self):
+        p=app.Panel(self.prefs)
+        z=app.QRect(30,40,300,120)
+        mask=app.QRect(0,0,45,65)
+        p.zones['one']=(z,[mask],True,p.screen_key())
+        p.apply_slot()
+        p.dispatch('profile:two')
+        self.assertIsNone(p.zone)
+        p.dispatch('profile:one')
+        self.assertEqual(p.exclusions,[mask])
+        self.assertEqual(p.zone,z)
+        self.assertFalse(self.prefs.contains('zones'))
+        p.dispatch('options')
+        p.dispatch('saveZones')
+        p.dispatch('engine:argos')
+        p.dispatch('ink:box')
+        p.dispatch('logHistory')
+        p.history.add(('en','fr','Go','Aller'))
+        self.assertFalse(p.history.entries)
+        restored=app.Panel(self.prefs)
+        self.assertTrue(restored.rpg)
+        self.assertEqual(restored.exclusions,[mask])
+        self.assertEqual(restored.motor,'argos')
+        self.assertFalse(restored.compact)
+        with patch.object(app.Panel,'screen_key',return_value=[0,0,800,600,3]):
+            self.assertIsNone(app.Panel(self.prefs).zone)
+        p.dispatch('forget')
+        self.assertIsNone(app.Panel(self.prefs).zone)
+        p.dispatch('saveZones')
+        self.assertFalse(self.prefs.contains('zones'))
+
+    def test_notice(self):
+        p=app.Panel(self.prefs)
+        p.dispatch('language:ja')
+        p.toggle()
+        self.assertEqual(p.page,'Notice')
+        p.dispatch('dismiss')
+        self.assertEqual(p.page,'KotoLens')
+        p.dispatch('language:es')
+        p.zone=app.QRect(20,20,300,100)
+        p.zones['one']=(p.zone,[],False,p.screen_key())
+        with patch.object(app.langs,'missing',return_value=['en_es']):
+            p.toggle()
+            self.assertTrue(p.fields()['confirm'])
+            p.dispatch('dismiss')
+            self.assertIsNone(p.live)
+
     def test_recent_ocr(self):
         reader=engine.Reader()
         frame=dialogue('こんにちは。')[:,:,:3].copy()
@@ -54,7 +107,7 @@ class TestLocal(unittest.TestCase):
             batch.assert_called_once_with(texts[:2])
 
     def test_history(self):
-        panel=app.Panel()
+        panel=app.Panel(self.prefs)
         h=panel.history
         for i in range(55):
             for _ in range(2):
@@ -67,7 +120,7 @@ class TestLocal(unittest.TestCase):
         self.assertEqual(qt.clipboard().text(),'Réponse 53')
         h.perform('erase')
         self.assertTrue(h.fields()['empty'])
-        h.reject()
+        h.perform('dismiss')
 
     def test_live(self):
         worker=app.Live({},False,False,False)
@@ -146,9 +199,12 @@ class TestLocal(unittest.TestCase):
     def test_rpg_selection(self):
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest
-        panel=app.Panel()
-        panel.rpg.setChecked(True)
-        self.assertFalse(panel.group.isEnabled())
+        panel=app.Panel(self.prefs)
+        panel.rpg=False
+        panel.dispatch('options')
+        panel.dispatch('protect')
+        self.assertTrue(panel.fields()['lockJoin'])
+        panel.dispatch('dismiss')
         with patch.object(panel,'toggle') as launch:
             panel.select()
             sel=panel.selector
@@ -163,7 +219,8 @@ class TestLocal(unittest.TestCase):
             QTest.keyClick(sel,Qt.Key_Return)
             launch.assert_called_once()
             self.assertEqual(panel.exclusions,[app.QRect(0,0,131,171)])
-        panel.rpg.setChecked(False)
+        panel.dispatch('options')
+        panel.dispatch('protect')
         self.assertIsNone(panel.zone)
         self.assertEqual(panel.exclusions,[])
         panel.deleteLater()

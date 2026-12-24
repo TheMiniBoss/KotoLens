@@ -2,11 +2,19 @@
 
 Traducteur local de dialogues pour Windows 11 x64. La traduction se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## [KotoLens 0.6.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.6.0)
+## [KotoLens 0.7.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.7.0)
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.6.0.exe**.
+- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.7.0.exe**.
 - Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
+
+### Panneau compact
+
+Choisis les langues, puis **Choisir la zone**. Après une pause avec **Alt + T**, sélectionne **1**, **2** ou **3** pour changer de zone. Chaque emplacement garde son cadre et ses protections RPG Maker. **Modifier** ou **Alt + S** redessine la zone active.
+
+Ouvre **Réglages** avec **Ctrl + ,** pour changer le moteur, le masquage, le mode RPG Maker ou le regroupement des lignes. **Échap** revient au panneau principal. Les flèches gauche et droite parcourent l’historique.
+
+La conservation des zones au redémarrage est désactivée par défaut. Si tu l’actives, KotoLens enregistre les coordonnées et les protections, jamais les images. Il ignore les zones si la résolution ou la mise à l’échelle de l’écran principal a changé. Vérifie la position du jeu avant de relancer la traduction. Désactive l’historique pour arrêter d’ajouter des répliques. Utilise **Effacer** pour supprimer les anciennes.
 
 ### Historique et performances
 
@@ -20,7 +28,7 @@ Choisis la source et la traduction dans les deux menus Veka. **Inverser** échan
 
 Le mode **Auto** utilise FuguMT pour le japonais vers l’anglais et Argos pour les autres étapes. Le passage par l’anglais peut réduire la précision. Japonais → anglais, japonais → français et anglais → français fonctionnent immédiatement. Pour les autres paires, accepte le téléchargement des modèles Argos à la première utilisation. Ils restent dans `%LOCALAPPDATA%\KotoLens\languages` après désinstallation. Seuls les modèles sont téléchargés, aucun texte du jeu n’est envoyé.
 
-Le moteur et le masquage se règlent par segments. La fenêtre des mises à jour est désormais rendue par Veka.
+Les réglages, les confirmations, l’historique et les mises à jour utilisent le même panneau Veka.
 
 ### Mises à jour intégrées
 
@@ -32,7 +40,7 @@ Le panneau [KotoLens.vk](KotoLens.vk) est rendu par [Veka](https://github.com/Th
 
 ## Lancer depuis les sources
 
-Pour l’interface Veka, copie la bibliothèque Windows x64 `KotoLens/veka.dll` du [ZIP portable 0.5.0](https://github.com/TheMiniBoss/KotoLens/releases/download/v0.5.0/KotoLens-Win11.zip) à côté de `KotoLens.vk`. La distribution Windows l’inclut. Sans cette bibliothèque, le panneau Qt de secours s’ouvre.
+Pour l’interface Veka, copie la bibliothèque Windows x64 `KotoLens/veka.dll` du [ZIP portable 0.5.0](https://github.com/TheMiniBoss/KotoLens/releases/download/v0.5.0/KotoLens-Win11.zip) à côté de `KotoLens.vk`. La distribution Windows l’inclut. La bibliothèque est indispensable. Toutes les commandes sont définies en Veka. Qt assure l’hébergement de la fenêtre, les événements système et la composition des images de traduction.
 
 Installe Python 3.12 x64 et exécute ces commandes dans PowerShell à la racine du dépôt.
 
