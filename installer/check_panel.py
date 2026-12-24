@@ -14,7 +14,7 @@ actions=[]
 ui=Veka(actions.append)
 ui.model(fields())
 ui.start()
-picture=ui.draw(384,284,1.)
+picture=ui.draw(384,260,1.)
 assert picture, "Veka did not draw"
 pixels,w,h=picture
 assert len(set(pixels))>12

@@ -1,4 +1,4 @@
-KotoLens 0.7.0 • Windows 11 x64 • Version expérimentale
+KotoLens 0.7.1 • Windows 11 x64 • Version expérimentale
 
 Extrais tout le ZIP dans un dossier court, par exemple C:\Jeux\KotoLens.
 Ouvre Essai.html dans ton navigateur, puis KotoLens.exe. Le lanceur non signé

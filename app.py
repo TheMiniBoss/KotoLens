@@ -513,7 +513,7 @@ class Keys(QAbstractNativeEventFilter):
 
 class VekaPanel(QWidget):
     action=Signal(str)
-    sizes={"KotoLens":(384,284),"History":(384,412),"Options":(384,388),
+    sizes={"KotoLens":(384,260),"History":(384,412),"Options":(384,388),
            "Updates":(384,394),"Notice":(384,242)}
 
     def __init__(self,panel,view):
@@ -780,8 +780,8 @@ class Panel(QWidget):
                         forget=f'Oublier la zone {SLOTS.index(self.slot)+1}',noZone=self.slot not in self.zones)
         from veka_ui import fields
         zone=f'{self.zone.width()} × {self.zone.height()}' if self.zone else 'À définir'
-        if self.rpg:
-            zone+=' · RPG' + (f' ({len(self.exclusions)})' if self.exclusions else '')
+        if self.rpg and self.zone:
+            zone=f'RPG · {len(self.exclusions)} masque' + ('s' if len(self.exclusions)!=1 else '')
         return fields(self.status,zone,bool(self.live),self.stopping,self.update_label,
                       bool(self.zone),self.layer.hidden_text,self.rpg)
 

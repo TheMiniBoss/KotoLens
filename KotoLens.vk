@@ -84,7 +84,7 @@ view KotoLens {
             Button(model.action) { emit runLive }.buttonStyle(.prominent).disabled(model.stopping)
         }
         Divider()
-        HStack {
+        HStack(spacing: 0) {
             Button("Réglages") { emit options }.buttonStyle(.plain).disabled(model.running)
             Spacer()
             Button("Historique") { emit showHistory }.buttonStyle(.plain).disabled(model.running)

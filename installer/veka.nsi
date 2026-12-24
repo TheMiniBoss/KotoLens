@@ -1,6 +1,6 @@
 Unicode true
 RequestExecutionLevel user
-Name "KotoLens 0.7.0"
+Name "KotoLens 0.7.1"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\KotoLens"
 CRCCheck force
@@ -44,7 +44,7 @@ Section "Correctif"
   File "../test_local.py"
   ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "InstallLocation"
   StrCmp $1 $INSTDIR 0 done
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "DisplayVersion" "0.7.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KotoLens" "DisplayVersion" "0.7.1"
 done:
   DetailPrint "Correctif installé. Tu peux relancer KotoLens."
   Goto end

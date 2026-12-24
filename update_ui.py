@@ -135,7 +135,7 @@ class Updates(QObject):
             channel = "Préversion" if self.release.preview else "Version"
             self.message = f"{channel} {self.release.version} disponible sur GitHub. Le téléchargement commencera après ton accord."
             self.primary = f"Télécharger · {self.release.size/1e6:.1f} Mo"
-            self.panel.update_label=f"Installer {self.release.version}"
+            self.panel.update_label=f"MAJ {self.release.version}"
         else:
             self.message = "KotoLens est à jour."
             self.primary = "Vérifier à nouveau"

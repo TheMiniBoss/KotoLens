@@ -24,8 +24,17 @@ for y in range(45,115,6):
     if panel.source=='en':
         break
 assert (panel.source,panel.lang)==('en','ja'),panel.route_label()
-panel.dispatch("profile:two")
-assert panel.slot=='two'
+# Exercise all three zones through the Veka picker, including a stored mask.
+for x,slot in ((249,'two'),(283,'three'),(214,'one'),(249,'two')):
+    QTest.mouseClick(panel.veka,Qt.LeftButton,pos=QPoint(x,127))
+    QTest.qWait(120)
+    assert panel.slot==slot,(x,panel.slot,slot)
+panel.zones['two']=(app.QRect(30,40,640,144),[app.QRect(0,0,40,60)],True,panel.screen_key())
+panel.apply_slot()
+screenshot("KotoLens","Zone")
+panel.zones.clear()
+panel.rpg=False
+panel.apply_slot()
 panel.dispatch("options")
 screenshot("Options","Options")
 panel.dispatch("protect")
