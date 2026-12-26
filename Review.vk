@@ -1,0 +1,58 @@
+view Review {
+    @State var reverse = false
+    @Event flipDirection
+    @Event revealCard
+    @Event again
+    @Event learned
+    @Event nextRound
+    @Event dismiss
+    VStack(alignment: .leading, spacing: 12) {
+        HStack {
+            Text("Révision").font(.headline)
+            Spacer()
+            Text(model.position).font(.footnote).foregroundStyle(.Foreground.secondary)
+        }
+        ProgressView(value: model.progress, total: 1.0)
+        if model.done {
+            Spacer()
+            Text(model.summary).font(.headline)
+            Text(model.message)
+            Spacer()
+            Button(model.restart) { emit nextRound }.buttonStyle(.prominent)
+        } else {
+            Toggle("Traduction en premier", isOn: $reverse)
+                .disabled(model.revealed)
+                .onChange(of: reverse) { choice in emit flipDirection }
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(model.frontLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
+                    Text(model.front)
+                    if model.revealed {
+                        Divider()
+                        Text(model.backLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
+                        Text(model.back)
+                    }
+                }.frame(maxWidth: .infinity)
+            }
+            if model.revealed {
+                HStack {
+                    Button("À revoir") { emit again }
+                    Spacer()
+                    Button("Acquis") { emit learned }.buttonStyle(.prominent)
+                }
+            } else {
+                Button("Voir la réponse") { emit revealCard }.buttonStyle(.prominent)
+            }
+        }
+        Divider()
+        HStack {
+            Button("Retour") { emit dismiss }
+            Spacer()
+            Text(model.hint).font(.footnote).foregroundStyle(.Foreground.secondary)
+        }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.WindowBackground)
+}

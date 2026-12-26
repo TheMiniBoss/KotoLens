@@ -93,6 +93,26 @@ panel.dispatch('erase')
 assert not h.entries and h.favorites
 panel.dispatch('filterFavorites')
 assert h.fields()['result']=='Hello.'
+panel.dispatch('review')
+screenshot('Review','Review')
+assert not panel.fields()['back']
+QTest.keyClick(panel.veka,Qt.Key_Space)
+assert panel.fields()['back']=='Hello.'
+screenshot('Review','Answer')
+QTest.keyClick(panel.veka,Qt.Key_Left)
+assert panel.review.done and len(panel.review.retry)==1
+QTest.keyClick(panel.veka,Qt.Key_Space)
+assert not panel.review.done
+QTest.keyClick(panel.veka,Qt.Key_Space)
+QTest.keyClick(panel.veka,Qt.Key_Right)
+assert panel.review.done and not panel.review.retry
+QTest.keyClick(panel.veka,Qt.Key_Escape)
+screenshot('History','Favorites')
+assert h.filtered and h.items==h.favorites
+panel.dispatch('keepFavorites')
+assert panel.preferences.contains('library/favorites')
+panel.dispatch('keepFavorites')
+assert not panel.preferences.contains('library/favorites')
 panel.dispatch('dismiss')
 assert panel.page=="KotoLens"
 reader=app.Reader()

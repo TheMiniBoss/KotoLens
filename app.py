@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt, QRect, QThread, Signal, QTimer, QAbstractNativeEv
 from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QLinearGradient, QRegion, QImage
 from PySide6.QtWidgets import QApplication,QWidget
 import json
+import random
 from engine import GLOSSARY, clean_source, Reader, Translator, palette, cv2, np
 
 if sys.platform == 'win32':
@@ -563,7 +564,7 @@ class Keys(QAbstractNativeEventFilter):
 
 class VekaPanel(QWidget):
     action=Signal(str)
-    sizes={"Context":(384,402),"KotoLens":(384,260),"History":(384,448),"Options":(384,388),
+    sizes={"Review":(384,378),"Context":(384,444),"KotoLens":(384,260),"History":(384,448),"Options":(384,388),
            "Updates":(384,394),"Notice":(384,242)}
 
     def __init__(self,panel,view):
@@ -663,6 +664,12 @@ class VekaPanel(QWidget):
             if e.key()==Qt.Key_Escape and self.panel.page!='KotoLens':
                 self.dispatch('dismiss')
                 return True
+            if self.panel.page=='Review' and e.key() in (Qt.Key_Space,Qt.Key_Left,Qt.Key_Right):
+                if not e.isAutoRepeat():
+                    action={Qt.Key_Space:'nextRound' if self.panel.review.done else 'revealCard',
+                            Qt.Key_Left:'again',Qt.Key_Right:'learned'}[e.key()]
+                    self.dispatch(action)
+                return True
             if self.panel.page=='History' and e.key() in (Qt.Key_Left,Qt.Key_Right):
                 self.dispatch('older' if e.key()==Qt.Key_Left else 'newer')
                 return True
@@ -678,11 +685,79 @@ class VekaPanel(QWidget):
         return super().event(e)
 
 
+class Review:
+    """One shuffled round. Retry only cards marked for review."""
+    def __init__(self,items):
+        self.reverse=False
+        self.all_cards=list(items)
+        self.start(items)
+
+    def start(self,items):
+        self.cards=list(items)
+        random.shuffle(self.cards)
+        self.retry=[]
+        self.index=0
+        self.revealed=False
+
+    @property
+    def done(self):
+        return self.index>=len(self.cards)
+
+    def perform(self,action):
+        if self.done:
+            if action=='nextRound':
+                self.start(self.retry or self.all_cards)
+            return
+        if not self.revealed:
+            if action=='flipDirection':
+                self.reverse=not self.reverse
+            elif action=='revealCard':
+                self.revealed=True
+        elif action in ('again','learned'):
+            if action=='again':
+                self.retry.append(self.cards[self.index])
+            self.index+=1
+            self.revealed=False
+
+    def fields(self):
+        n=len(self.cards)
+        count=len(self.retry)
+        a,b,raw,result=self.cards[self.index] if not self.done else ('','','','')
+        if self.reverse:
+            a,b,raw,result=b,a,result,raw
+        hint='Espace pour révéler'
+        if self.done:
+            hint='Espace pour continuer'
+        elif self.revealed:
+            hint='Gauche : à revoir · Droite : acquis'
+        return dict(done=self.done,revealed=self.revealed,
+                    position=f'{min(self.index+1,n)} / {n}',progress=self.index/max(1,n),
+                    frontLabel=langs.NAMES.get(a,''),front=raw,
+                    backLabel=langs.NAMES.get(b,''),back=result if self.revealed else '',
+                    summary=f'{n-count} / {n} acquis',
+                    message=f'À revoir : {count}' if count else 'Toutes les cartes de cette série sont acquises.',
+                    restart='Revoir les cartes restantes' if count else 'Recommencer avec tous les favoris',
+                    hint=hint)
+
+
 class History:
     def __init__(self,panel):
         self.panel=panel
         self.entries=[]
         self.favorites=[]
+        self.keep=panel.preferences.contains("library/favorites")
+        if self.keep:
+            try:
+                saved=json.loads(panel.preferences.value("library/favorites","[]",type=str))
+                if isinstance(saved,list):
+                    for row in saved[:100]:
+                        if (isinstance(row,list) and len(row)==4 and
+                                all(isinstance(s,str) and s and chr(0) not in s for s in row)
+                                and row[0] in langs.NAMES and row[1] in langs.NAMES
+                                and tuple(row) not in self.favorites):
+                            self.favorites.append(tuple(row))
+            except (ValueError,TypeError):
+                self.keep=False
         self.filtered=False
         self.index=0
         self.hint=""
@@ -704,7 +779,7 @@ class History:
 
     def description(self):
         if self.filtered:
-            return "Favoris de la session · 100 maximum"
+            return "Favoris sur ce PC · 100 maximum" if self.keep else "Favoris de la session · 100 maximum"
         return "50 derniers dialogues · En mémoire" if self.panel.record else "Historique désactivé dans Réglages"
 
     def add(self,item):
@@ -712,12 +787,23 @@ class History:
             self.entries.append(item)
             del self.entries[:-50]
 
+    def save(self):
+        prefs=self.panel.preferences
+        if self.keep:
+            prefs.setValue("library/favorites",json.dumps(self.favorites,ensure_ascii=False))
+        else:
+            prefs.remove("library/favorites")
+        prefs.sync()
+        return prefs.status()==QSettings.NoError
+
     def bookmark(self,item):
         if item in self.favorites:
             return "Déjà en favori"
         if len(self.favorites)>=100:
             return "100 favoris · Retire une entrée"
         self.favorites.append(item)
+        if self.keep and not self.save():
+            return "Favori en mémoire · Écriture impossible"
         return "Favori ajouté"
 
     def fields(self):
@@ -740,13 +826,21 @@ class History:
             self.filtered=not self.filtered
             self.rewind()
             return
+        if action=='keepFavorites' and self.filtered:
+            self.confirm=False
+            self.keep=not self.keep
+            self.hint=self.description() if self.save() else "Écriture impossible sur ce PC"
+            return
         if not self.items:
             return
         if action!='erase':
             self.confirm=False
         self.hint=self.description()
         item=self.items[self.index]
-        if action=='older':
+        if action=='review' and self.filtered:
+            self.panel.review=Review(self.favorites)
+            self.panel.navigate('Review')
+        elif action=='older':
             self.index=max(0,self.index-1)
         elif action=='newer':
             self.index=min(len(self.items)-1,self.index+1)
@@ -763,6 +857,8 @@ class History:
                 self.favorites.remove(item)
                 self.index=min(self.index,max(0,len(self.items)-1))
                 self.hint="Favori retiré"
+                if self.keep and not self.save():
+                    self.hint="Écriture impossible sur ce PC"
             else:
                 self.hint=self.bookmark(item)
         elif action=='erase':
@@ -774,6 +870,8 @@ class History:
             self.rewind()
             if self.filtered:
                 self.hint="Favoris effacés"
+                if self.keep and not self.save():
+                    self.hint="Écriture impossible sur ce PC"
             else:
                 self.panel.layer.rows=[]
                 self.panel.session=Session()
@@ -812,6 +910,14 @@ class Panel(QWidget):
         self.motor=read('motor',MOTORS,'auto')
         self.context_mode=read('context_mode',('auto','rpg','off'),'auto')
         self.notes={}
+        self.review=None
+        for key in self.preferences.allKeys():
+            parts=key.split('/')
+            if (len(parts)==4 and parts[0]=='lexicon' and parts[1] in SLOTS
+                    and parts[2] in langs.NAMES and parts[3] in langs.NAMES):
+                value=self.preferences.value(key,'',type=str)
+                if value and len(value)<=600 and chr(0) not in value:
+                    self.notes[tuple(parts[1:])]=value
         self.slot=read('slot',SLOTS,'one')
         for key in ('persist','record','compact','group','rpg'):
             setattr(self,key,self.preferences.value(key,key in ('compact','group','record'),type=bool))
@@ -870,9 +976,14 @@ class Panel(QWidget):
     def notes_key(self):
         return self.slot,self.source,self.lang
 
+    def lexicon_key(self):
+        return 'lexicon/'+'/'.join(self.notes_key())
+
     def initial(self,page):
+        if page=='History':
+            return dict(favorites=str(self.history.filtered).lower(),keep=str(self.history.keep).lower())
         if page=='Context':
-            return dict(mode=self.context_mode)
+            return dict(mode=self.context_mode,keep=str(self.draft_keep).lower())
         if page=='KotoLens':
             return dict(src=self.source,dst=self.lang,slot=self.slot)
         if page=='Updates':
@@ -884,6 +995,8 @@ class Panel(QWidget):
         return {}
 
     def fields(self):
+        if self.page=='Review':
+            return self.review.fields()
         if self.page=='Context':
             return dict(place=f"Zone {SLOTS.index(self.slot)+1} · {langs.NAMES[self.source]} → {langs.NAMES[self.lang]}",
                         hint=self.notes_hint,preview=self.draft or "Exemple\nリナ = Lina\nLina est une magicienne.",
@@ -936,9 +1049,19 @@ class Panel(QWidget):
         self.navigate('Notice')
 
     def dispatch(self,action):
+        if self.page=='Review':
+            if action=='dismiss':
+                self.review=None
+                self.navigate('History')
+            else:
+                self.review.perform(action)
+            return
         if self.page=='Context':
             if action in ('contextMode:auto','contextMode:rpg','contextMode:off'):
                 self.draft_mode=action.split(':')[1]
+            elif action=='keepNotes':
+                self.draft_keep=not self.draft_keep
+                self.notes_hint="Sur ce PC après application." if self.draft_keep else "Session uniquement après application."
             elif action=='pasteNotes':
                 value=QApplication.clipboard().text().strip()
                 if not value or len(value)>600 or chr(0) in value:
@@ -951,6 +1074,14 @@ class Panel(QWidget):
                 self.notes_hint="Applique pour effacer les notes de cette zone."
             elif action in ('applyContext','dismiss'):
                 if action=='applyContext':
+                    if self.draft and self.draft_keep:
+                        self.preferences.setValue(self.lexicon_key(),self.draft)
+                    else:
+                        self.preferences.remove(self.lexicon_key())
+                    self.preferences.sync()
+                    if self.preferences.status()!=QSettings.NoError:
+                        self.notes_hint="Écriture impossible. Vérifie les paramètres Windows."
+                        return
                     self.context_mode=self.draft_mode
                     self.preferences.setValue('context_mode',self.context_mode)
                     if self.draft:
@@ -996,7 +1127,8 @@ class Panel(QWidget):
             elif action=='editContext':
                 self.draft=self.notes.get(self.notes_key(),'')
                 self.draft_mode=self.context_mode
-                self.notes_hint="Notes en mémoire pour cette session."
+                self.draft_keep=self.preferences.contains(self.lexicon_key())
+                self.notes_hint="Notes conservées sur ce PC." if self.draft_keep else "Notes en mémoire pour cette session."
                 self.navigate("Context")
             elif action=='selectArea':
                 self.select()

@@ -1,4 +1,4 @@
-name: KotoLens 0.9.0
+name: KotoLens 0.10.0
 on: workflow_dispatch
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       - name: Exercise embedded Python, Qt, Veka and the local models
         shell: pwsh
         run: |
-          Copy-Item BIZUDGothic-Regular.ttf,BIZUDGothic-OFL.txt,app.py,Context.vk,game_context.py,test_context.py,Options.vk,Guide.vk,Notice.vk,History.vk,Updates.vk,languages.py,updater.py,update_ui.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
+          Copy-Item BIZUDGothic-Regular.ttf,BIZUDGothic-OFL.txt,app.py,Context.vk,game_context.py,test_context.py,Options.vk,Guide.vk,Notice.vk,Review.vk,History.vk,Updates.vk,languages.py,updater.py,update_ui.py,engine.py,test_local.py,veka_ui.py,KotoLens.vk,veka.dll,installer/check_windows.py base/KotoLens/
           Set-Location base/KotoLens
           .\runtime\python.exe -X utf8 -B check_windows.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -66,9 +66,9 @@ jobs:
           python3 installer/portable.py
           cp base/KotoLens/KotoLens-*.png dist/
           cd dist
-          sha256sum KotoLens-Update-0.9.0.exe > KotoLens-Update-0.9.0.exe.sha256
-          7z x -ocheck KotoLens-Update-0.9.0.exe
-          for f in BIZUDGothic-Regular.ttf BIZUDGothic-OFL.txt veka.dll veka_ui.py KotoLens.vk app.py engine.py updater.py update_ui.py game_context.py Context.vk test_context.py Options.vk Guide.vk Notice.vk History.vk Updates.vk languages.py; do
+          sha256sum KotoLens-Update-0.10.0.exe > KotoLens-Update-0.10.0.exe.sha256
+          7z x -ocheck KotoLens-Update-0.10.0.exe
+          for f in BIZUDGothic-Regular.ttf BIZUDGothic-OFL.txt veka.dll veka_ui.py KotoLens.vk app.py engine.py updater.py update_ui.py game_context.py Context.vk test_context.py Options.vk Guide.vk Notice.vk Review.vk History.vk Updates.vk languages.py; do
             cmp "../$f" "check/$f"
             unzip -p KotoLens-Win11.zip "KotoLens/$f" | cmp - "../$f"
           done
@@ -98,6 +98,6 @@ jobs:
           name: windows
       - run: |
           sha256sum -c KotoLens-*.sha256
-          gh release create v0.9.0 KotoLens-*.exe KotoLens-*.zip KotoLens-*.sha256 KotoLens-*.png --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "KotoLens 0.9.0 · Gel de la traduction et favoris" --notes-file installer/veka.md
+          gh release create v0.10.0 KotoLens-*.exe KotoLens-*.zip KotoLens-*.sha256 KotoLens-*.png --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "KotoLens 0.10.0 · Révision des favoris et sauvegarde locale" --notes-file installer/veka.md
         env:
           GH_TOKEN: ${{ github.token }}

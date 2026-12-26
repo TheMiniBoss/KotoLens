@@ -1,5 +1,8 @@
 view History {
     @State var favorites = false
+    @State var keep = false
+    @Event keepFavorites
+    @Event review
     @Event filterFavorites
     @Event copyList
     @Event pin
@@ -20,6 +23,14 @@ view History {
                 .onChange(of: favorites) { choice in emit filterFavorites }
             Spacer()
             Button(model.bookmarkLabel) { emit pin }.disabled(model.empty)
+        }
+        if favorites {
+            HStack {
+                Toggle("Garder sur ce PC", isOn: $keep)
+                    .onChange(of: keep) { choice in emit keepFavorites }
+                Spacer()
+                Button("Réviser") { emit review }.disabled(model.empty)
+            }
         }
         Text(model.hint).font(.footnote).foregroundStyle(.Foreground.secondary)
         Divider()

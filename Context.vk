@@ -1,5 +1,7 @@
 view Context {
     @State var mode = "auto"
+    @State var keep = false
+    @Event keepNotes
     @Event contextMode(String)
     @Event pasteNotes
     @Event clearNotes
@@ -25,6 +27,8 @@ view Context {
         ScrollView {
             Text(model.preview)
         }
+        Toggle("Garder ces notes sur ce PC", isOn: $keep)
+            .onChange(of: keep) { choice in emit keepNotes }
         Text(model.count).font(.footnote).foregroundStyle(.Foreground.secondary)
         Text("Une ligne par nom = traduction. Les notes libres servent à Ollama.").font(.footnote)
         HStack {

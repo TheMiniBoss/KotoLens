@@ -1,8 +1,19 @@
 ### Installation
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis KotoLens 0.2.0, 0.2.1 ou 0.3.0, ferme l’application et lance **KotoLens-Update-0.9.0.exe**. Si tu utilises la version portable, choisis le dossier de KotoLens.exe.
+- Depuis KotoLens 0.2.0, 0.2.1 ou 0.3.0, ferme l’application et lance **KotoLens-Update-0.10.0.exe**. Si tu utilises la version portable, choisis le dossier de KotoLens.exe.
 - Pour une nouvelle installation ou une version plus ancienne, lance **KotoLens-Setup.exe**. Tu peux aussi extraire le ZIP portable.
+
+### Réviser et conserver ses favoris
+
+Ouvre **Historique**, active **Favoris**, puis choisis **Réviser**. Les cartes sont mélangées. Active **Traduction en premier** pour travailler en sens inverse. **Espace** révèle la réponse, **←** marque la carte à revoir et **→** la classe comme acquise. À la fin, **Espace** relance uniquement les cartes à revoir ou toute la série si elle est réussie. **Échap** revient aux favoris. Le score reste temporaire.
+
+Deux sauvegardes locales facultatives sont désactivées par défaut.
+
+- **Historique → Favoris → Garder sur ce PC** conserve les favoris actuels et futurs. Désactive cette option pour retirer la copie locale tout en gardant les favoris de la session.
+- **Réglages → Contexte du jeu → Garder ces notes sur ce PC → Appliquer** conserve le lexique et les notes de la zone et de la paire de langues actives. Décoche puis applique pour retirer la sauvegarde correspondante.
+
+Les données choisies sont en clair dans les paramètres Windows du compte, sous `HKEY_CURRENT_USER\Software\KotoLens\KotoLens`. L’historique automatique et la mémoire de conversation restent temporaires. La désinstallation peut laisser les paramètres du compte en place.
 
 ### Raccourcis en jeu et favoris
 
@@ -12,7 +23,7 @@
 
 Ces raccourcis sont réservés uniquement pendant la traduction. Si un autre programme en utilise un, ouvre KotoLens via la barre des tâches pour utiliser les boutons du direct.
 
-Après une pause avec **Alt + T**, ouvre **Historique** et active **Favoris**. Tu peux conserver jusqu’à 100 favoris en mémoire, indépendamment des 50 derniers dialogues. **Copier la liste** copie les deux langues de chaque entrée de la liste affichée. **Effacer** demande confirmation et ne supprime que la liste sélectionnée. À la fermeture de KotoLens, les deux listes sont perdues. Le presse-papiers de Windows reste indépendant.
+Après une pause avec **Alt + T**, ouvre **Historique** et active **Favoris**. Tu peux conserver jusqu’à 100 favoris en mémoire, indépendamment des 50 derniers dialogues. **Copier la liste** copie les deux langues de chaque entrée de la liste affichée. **Effacer** demande confirmation et ne supprime que la liste sélectionnée. À la fermeture, seuls les favoris dont la sauvegarde est activée sont conservés. Le presse-papiers de Windows reste indépendant.
 
 ### Contexte du jeu
 
@@ -24,7 +35,7 @@ Copie tes notes, ouvre **Coller des notes**, vérifie l’aperçu puis clique su
     月の剣 = Moonblade
     Lina is a mage searching for her brother.
 
-Le lexique reconnaît les lignes entières et certains noms en tête de réplique. Les notes libres servent uniquement au moteur local **Ollama** avec `qwen2.5:3b`. Les notes restent en mémoire, séparées par zone et par paire de langues. Pour changer de jeu dans la même zone, efface les notes ou remplace-les, puis applique la modification.
+Le lexique reconnaît les lignes entières et certains noms en tête de réplique. Les notes libres servent uniquement au moteur local **Ollama** avec `qwen2.5:3b`. Les notes sont séparées par zone et par paire de langues. Elles restent temporaires par défaut. Pour changer de jeu dans la même zone, efface les notes ou remplace-les, puis applique la modification.
 
 La mémoire de conversation est distincte de l’historique. Elle conserve au maximum trois échanges et repart à zéro à la reprise, au changement de fenêtre ou après 45 secondes sans nouvelle réplique. Elle peut aussi se vider sur des indices de changement de menu. Le moteur lit le texte reconnu à l’écran, sans accéder aux fichiers ni à la mémoire du jeu.
 
@@ -66,4 +77,4 @@ Le panneau est écrit en [Veka](https://github.com/TheMiniBoss/Veka). Clique sur
 - Traduction par lots, cache des lignes reconnues et vérifications des nombres et de certaines négations.
 - Le français passe par l’anglais. Les dialogues ambigus, les noms propres et les polices stylisées peuvent encore donner des erreurs. La latence varie selon la zone et le PC.
 
-Préversion Windows non signée. Le jeu en conditions réelles reste à tester. [Guide et crédits](https://github.com/TheMiniBoss/KotoLens/blob/v0.9.0/LIRE-MOI.txt).
+Préversion Windows non signée. Le jeu en conditions réelles reste à tester. [Guide et crédits](https://github.com/TheMiniBoss/KotoLens/blob/v0.10.0/LIRE-MOI.txt).
