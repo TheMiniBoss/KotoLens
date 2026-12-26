@@ -1,5 +1,7 @@
 view Options {
     @State var motor = "auto"
+    @State var pace = "direct"
+    @Event speed(String)
     @State var mask = "ink"
     @State var rpg = false
     @State var joined = true
@@ -28,9 +30,16 @@ view Options {
         .onChange(of: motor) { choice in emit engine(choice) }
         Text(model.routeLabel).font(.footnote).foregroundStyle(.Foreground.secondary)
         Divider()
-        Picker("Masquage", selection: $mask) {
+        Picker("Rythme", selection: $pace) {
+            Text("Direct").tag("direct")
+            Text("Stable").tag("stable")
+            Text("Éco").tag("eco")
+        }
+        .onChange(of: pace) { choice in emit speed(choice) }
+        Picker("Affichage", selection: $mask) {
             Text("Caractères").tag("ink")
-            Text("Rectangle").tag("box")
+            Text("Bloc").tag("box")
+            Text("Sous-titres").tag("sub")
         }
         .onChange(of: mask) { choice in emit ink(choice) }
         Toggle("Mode RPG Maker", isOn: $rpg)

@@ -72,6 +72,49 @@ def glossary(notes):
     return pairs
 
 
+# Composable messages use only known nouns. Unknown names go to the model intact.
+NOUNS={
+    'ポーション':('Potion','Potion'), 'ハイポーション':('Hi-Potion','Super potion'),
+    '薬草':('Medicinal herb','Herbe médicinale'), '毒消し':('Antidote','Antidote'),
+    '鉄の剣':('Iron sword','Épée de fer'), '木の盾':('Wooden shield','Bouclier en bois'),
+    '鍵':('Key','Clé'), '宝箱':('Treasure chest','Coffre'),
+    'スライム':('Slime','Slime'), 'ゴブリン':('Goblin','Gobelin'),
+}
+EVENTS=[
+    (r'(.+?)を([0-9,]+)個(?:手に入れた|入手した)', 'Obtained {0} × {1}', 'Butin : {0} × {1}'),
+    (r'(.+?)を(?:手に入れた|入手した)', 'Obtained {0}', 'Butin : {0}'),
+    (r'(.+?)を([0-9,]+)gで買いますか', 'Buy {0} for {1} G', 'Acheter {0} pour {1} G'),
+    (r'(.+?)を([0-9,]+)gで売りますか', 'Sell {0} for {1} G', 'Vendre {0} pour {1} G'),
+    (r'(.+?)を使いますか', 'Use {0}', 'Utiliser {0}'),
+    (r'(.+?)を捨てますか', 'Discard {0}', 'Jeter {0}'),
+    (r'(.+?)を装備しますか', 'Equip {0}', 'Équiper {0}'),
+    (r'(.+?)が仲間になった', '{0} joined the party', '{0} rejoint le groupe'),
+    (r'(.+?)が現れた', '{0} appeared', '{0} apparaît'),
+    (r'(.+?)の攻撃', '{0} attacks', '{0} attaque'),
+    (r'(.+?)(?:は|が)([0-9,]+)のダメージを受けた', '{0} took {1} damage', '{0} subit {1} dégâts'),
+    (r'(.+?)に([0-9,]+)のダメージを与えた', 'Dealt {1} damage to {0}', '{0} subit {1} dégâts'),
+    (r'(.+?)のhpが([0-9,]+)回復した', '{0} recovered {1} HP', '{0} récupère {1} PV'),
+    (r'(.+?)はレベル([0-9,]+)になった', '{0} reached level {1}', '{0} passe au niveau {1}'),
+]
+
+
+def game_event(base,french,terms):
+    for pattern,en,fr in EVENTS:
+        match=re.fullmatch(pattern,base)
+        if match:
+            name=match[1].strip('「」『』 ')
+            label=terms.get(norm(name)) or NOUNS.get(name,('',''))[int(french)]
+            if label:
+                result=(fr if french else en).format(label,*match.groups()[1:])
+                if engine.same_amounts(base,result):
+                    return result
+    return ''
+
+
+def spoken(text):
+    return re.sub(r'^(?:【[^】]{1,24}】|[^：「]{1,24}[:：「])','',text).strip('「」『』 ')
+
+
 class GameContext:
     def __init__(self,source,target,mode='auto',notes='',use_llm=False):
         self.source,self.target,self.mode=source,target,mode
@@ -126,6 +169,13 @@ class GameContext:
         # Short replies that change meaning depending on the preceding question.
         prior=self.turns[-1][0] if self.turns else ''
         if self.source=='ja' and prior and '\n' not in prior:
+            prior=spoken(prior)
+            if '?' not in suffix and re.search(r'(準備はいい(?:か|ですか)?|準備できた)[?？]$',prior):
+                if base in ('うん','いいよ'):
+                    return ('Oui, on peut y aller' if french else "I'm ready")+suffix
+            if '?' not in suffix and re.search(r'(一緒に行く|一緒に行かない|一緒に行きませんか)[?？]$',prior):
+                if base in ('うん','いいよ'):
+                    return ('Oui, allons-y' if french else "Sure, let's go")+suffix
             if base in ('大丈夫','大丈夫です') and re.search(r'(大丈夫(?:です)?か?|怪我はないか?|けがはないか?)[?？]$',prior):
                 if '?' not in suffix:
                     return ('Je vais bien' if french else "I'm fine")+suffix
@@ -139,6 +189,11 @@ class GameContext:
                 if base==(ja if self.source=='ja' else en.casefold()):
                     return (fr if french else en)+suffix
         if self.source=='ja':
+            event=game_event(base,french,self.terms)
+            if event:
+                return event+suffix
+            if self.mode=='rpg' and base in NOUNS:
+                return NOUNS[base][int(french)]+suffix
             return engine.lookup(engine.clean_source(text),french)
         return ''
 
@@ -181,10 +236,18 @@ class GameContext:
         out=['']*len(texts)
         pending={}
         prefixes={}
+        generated={}
         for i,raw in enumerate(texts):
+            if not engine.usable(raw):
+                continue
+            if norm(raw) in self.terms:
+                out[i]=self.terms[norm(raw)]
+                continue
             text=raw
             # Keep speaker identity outside sentence translation.
             speaker=re.fullmatch(r'([^:：「]{1,32})(?:[:：]\s*|「)(.+?)」?',text)
+            if self.source=='ja':
+                speaker=re.fullmatch(r'【([^】]{1,32})】\s*「?(.+?)」?',text) or speaker
             if self.source=='ja' and not speaker:
                 speaker=re.fullmatch(r'([^、]{1,16})、(.+)',text)
                 if speaker and norm(speaker[1]) in self.terms:
@@ -195,7 +258,9 @@ class GameContext:
                 text=speaker[2]
             value=self.local(text)
             if not value and self.llm and engine.usable(text):
-                value=self.generate(text,[s for s in neighbors if s!=raw])
+                if raw not in generated:
+                    generated[raw]=self.generate(text,[s for s in neighbors if s!=raw])
+                value=generated[raw]
             if value:
                 out[i]=value
             else:

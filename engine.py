@@ -247,6 +247,15 @@ GLOSSARY = {
     "ごめん": ("Sorry", "Pardon"),
     "助けて": ("Help me", "Au secours"),
     "誰だ": ("Who are you", "Qui es-tu"),
+    "ここから先には進めません": ("You can't go any further", "Impossible d’aller plus loin"),
+    "今は戻れません": ("You can't go back now", "Retour impossible pour le moment"),
+    "これ以上持てません": ("You can't carry any more", "Inventaire plein"),
+    "この先は危険です": ("It's dangerous up ahead", "Danger plus loin"),
+    "本当によろしいですか": ("Are you sure", "Confirmer"),
+    "本当に捨てますか": ("Really discard it", "Vraiment jeter cet objet"),
+    "よろしいですか": ("Is that OK", "Confirmer"),
+    "準備できた": ("Ready", "Prêt"),
+    "大丈夫ですか": ("Are you all right", "Ça va"),
     "お前は誰だ": ("Who are you", "Qui es-tu"),
 }
 
@@ -267,6 +276,11 @@ def usable(text):
 # Full-line templates preserve exact amounts and avoid treating ordinary
 # dialogue as combat messages.
 MESSAGES = [
+    (r"あと([0-9,]+)G足りません", "You need {} more G", "Il manque {} G"),
+    (r"([0-9,]+)Gを失った", "Lost {} G", "Perte de {} G"),
+    (r"([0-9,]+)Gを支払いますか", "Pay {} G", "Payer {} G"),
+    (r"残り([0-9,]+)ターン", "Turns left: {}", "Tours restants : {}"),
+    (r"あと([0-9,]+)歩", "{} steps left", "Pas restants : {}"),
     (r"セーブファイル\s*([0-9]+)", "Save file {}", "Sauvegarde {}"),
     (r"ファイル\s*([0-9]+)", "File {}", "Fichier {}"),
     (r"([0-9,]+)ゴールドを手に入れた", "Obtained {} gold", "{} pièces d’or obtenues"),

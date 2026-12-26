@@ -47,7 +47,18 @@ panel.live=None
 panel.history.entries.clear()
 panel.status='Prêt'
 panel.dispatch("options")
+panel.dispatch("ink:sub")
+panel.dispatch("speed:stable")
+panel.navigate("KotoLens")
+panel.dispatch("options")
+assert panel.initial("Options")["mask"]=="sub" and panel.pace=="stable"
 screenshot("Options","Options")
+layer=app.Layer()
+layer.captions=True
+layer.resize(650,120)
+layer.rows=[((0,0,50,24),"Lina récupère 120 PV !",None,None)]
+assert layer.grab().toImage().pixelColor(325,60).alpha()
+layer.close()
 panel.dispatch("editContext")
 screenshot("Context","Context")
 panel.dispatch("contextMode:rpg")

@@ -18,6 +18,35 @@ class TestContext(unittest.TestCase):
         self.ctx.commit(texts,result)
         return result
 
+    def test_composed_events(self):
+        self.ctx=GameContext('ja','fr',notes='リナ = Lina\n月の剣 = Lame lunaire')
+        self.assertEqual(self.frame('リナのHPが１２０回復した！','月の剣を３００Ｇで買いますか？'),
+                         ['Lina récupère 120 PV !','Acheter Lame lunaire pour 300 G ?'])
+        self.assertEqual(self.frame('「薬草」を３個手に入れた。','リナが仲間になった！'),
+                         ['Butin : Herbe médicinale × 3.','Lina rejoint le groupe !'])
+        self.assertEqual(self.frame('【リナ】「こんにちは！」'),['Lina: Bonjour !'])
+        self.model.many.assert_not_called()
+        self.model.cached.assert_not_called()
+        self.assertEqual(self.frame('謎の箱を使いますか？'),['Default'])
+
+    def test_battle_and_prices(self):
+        self.assertEqual(self.frame('スライムに１，２００のダメージを与えた！','あと５Ｇ足りません。'),
+                         ['Dealt 1,200 damage to Slime!','You need 5 more G.'])
+        self.assertEqual(self.frame('スライムは１２のダメージを受けた！'),['Slime took 12 damage!'])
+
+    def test_named_dialogue(self):
+        self.ctx=GameContext('ja','en',notes='リナ = Lina\nユウ = Yu')
+        self.frame('リナ「大丈夫ですか？」')
+        self.assertEqual(self.frame('ユウ「大丈夫です。」'),["Yu: I'm fine."])
+        self.frame('【リナ】準備できた？')
+        self.assertEqual(self.frame('うん！'),["I'm ready!"])
+
+    def test_one_prompt_per_duplicate(self):
+        self.ctx=GameContext('ja','en',use_llm=True)
+        with patch('engine.ollama',return_value='Over there') as ask:
+            self.assertEqual(self.frame('あそこだ','あそこだ','<unk>剣'),['Over there','Over there',''])
+            ask.assert_called_once()
+
     def test_domain_switch(self):
         self.assertEqual(self.frame('買う','売る','やめる'),['Buy','Sell','Leave shop'])
         self.assertEqual(self.frame('攻撃','防御','やめる'),['Attack','Defend','Cancel'])

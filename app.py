@@ -280,12 +280,51 @@ def glyph_patch(crop, bg, fg):
     return QImage(rgba.data,w,h,4*w,QImage.Format_RGBA8888).copy()
 
 
+def caption_area(zone,screen):
+    """Prefer a strip just above the source. Never cover the selected area."""
+    width=min(screen.width(),max(540,min(zone.width(),960)))
+    left=max(screen.left(),min(zone.center().x()-width//2,screen.right()-width+1))
+    above=zone.top()-screen.top()-6
+    below=screen.bottom()-zone.bottom()-6
+    height=min(150,max(above,below))
+    if height<56:
+        return None
+    y=zone.top()-height-6 if above>=height else zone.bottom()+7
+    return QRect(left,y,width,height)
+
+
+def paint_caption(p,rect,rows):
+    text='\n'.join(row[1] for row in rows)
+    if not text:
+        return
+    area=rect.adjusted(14,7,-14,-7)
+    flags=Qt.AlignCenter | Qt.TextWordWrap | Qt.TextWrapAnywhere
+    font=QFont('Segoe UI')
+    font.setWeight(QFont.DemiBold)
+    for size in range(23,9,-1):
+        font.setPixelSize(size)
+        bounds=QFontMetrics(font).boundingRect(area,flags,text)
+        if bounds.height()<=area.height() and bounds.width()<=area.width():
+            break
+    else:
+        text="Texte trop long · Ctrl + Alt + C pour copier"
+        bounds=QFontMetrics(font).boundingRect(area,flags,text)
+    bounds.moveCenter(rect.center())
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(13,16,24,222))
+    p.drawRoundedRect(bounds.adjusted(-11,-5,11,5),9,9)
+    p.setFont(font)
+    p.setPen(Qt.white)
+    p.drawText(area,flags,text)
+
+
 class Layer(QWidget):
     def __init__(self):
         super().__init__(None,FLAGS | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.rows=[]
+        self.captions=False
         self.hidden_text=False
         self.ratio=1
         self.rpg=False
@@ -303,6 +342,11 @@ class Layer(QWidget):
         p=QPainter(self)
         p.setRenderHint(QPainter.TextAntialiasing)
         p.setRenderHint(QPainter.Antialiasing)
+        if self.captions:
+            if not self.hidden_text:
+                paint_caption(p,self.rect(),self.rows)
+            p.end()
+            return
         flags=Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap
         if self.rpg:
             allowed=QRegion(self.rect())
@@ -375,8 +419,17 @@ def current_rows(rows, before, after):
     for row in rows:
         x,y,r,b=row[0]
         delta=cv2.absdiff(before[y:b,x:r],after[y:b,x:r])
-        if np.count_nonzero(delta>60) < max(8,delta.size*.045):
-            kept.append(row)
+        changed=delta>60
+        if np.count_nonzero(changed)>=max(8,delta.size*.045):
+            continue
+        # A single changed digit can occupy less than 1% of a long line.
+        if r-x>4*(b-y) and changed.any():
+            columns=np.count_nonzero(changed,axis=0)
+            span=max(8,min(32,b-y))
+            sums=np.cumsum(np.r_[0,columns])
+            if np.any(sums[span:]-sums[:-span]>=max(18,span*(b-y)*.06)):
+                continue
+        kept.append(row)
     return kept
 
 
@@ -401,9 +454,11 @@ class Live(QThread):
     prepared=Signal()
     progress=Signal(str)
 
-    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True,source="ja",target=None,packs=(),session=None,context_mode="auto",notes=""):
+    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True,source="ja",target=None,packs=(),session=None,context_mode="auto",notes="",captions=False,pace="direct"):
         super().__init__()
         # Odd generations are frozen. Ignore work queued before a freeze or resume.
+        self.captions,self.pace=captions,pace
+        self.reset_at=0
         self.generation=0
         self.context=(GameContext(source,target,context_mode,notes,llm)
                       if target and context_mode!='off' else None)
@@ -431,7 +486,7 @@ class Live(QThread):
                 reader,tr=Reader(self.source),Translator(self.fr,self.llm,self.precise)
             last=[]
             previous=None
-            last_gray=None
+            last_gray=last_frame=None
             window=None
             processed=0
             with mss.mss() as screen:
@@ -441,6 +496,8 @@ class Live(QThread):
                         self.msleep(30)
                         continue
                     if generation!=processed:
+                        if self.context and processed<self.reset_at<=generation:
+                            self.context.reset()
                         previous=last_gray=None
                         last=[]
                         processed=generation
@@ -456,7 +513,7 @@ class Live(QThread):
                     gray=cv2.cvtColor(frame,cv2.COLOR_BGR2GRAY)
                     small=cv2.resize(gray,(max(1,gray.shape[1]//3),max(1,gray.shape[0]//3)),interpolation=cv2.INTER_AREA)
                     if previous is not None and np.count_nonzero(cv2.absdiff(small,previous)>18)<max(3,small.size*.00035):
-                        self.msleep(22)
+                        self.msleep(90 if self.pace=="eco" else 22)
                         continue
                     previous=small
                     if last and (self.target or self.rpg):
@@ -469,6 +526,17 @@ class Live(QThread):
                         lines=safe_lines(lines,self.masks)
                     elif self.group:
                         lines=paragraphs(lines,self.source)
+                    if lines and (self.pace=="stable" or self.llm):
+                        # Skip a stale inference before sending a prompt or decoding.
+                        if self.pace=="stable":
+                            self.msleep(max(0,85-round((time.perf_counter()-start)*1000)))
+                        check=cv2.cvtColor(np.asarray(screen.grab(self.area)),cv2.COLOR_BGRA2GRAY)
+                        candidates=[(line[:4],) for line in lines]
+                        if len(current_rows(candidates,gray,check))!=len(lines):
+                            previous=None
+                            continue
+                    if generation!=self.generation or self.isInterruptionRequested():
+                        continue
                     rows=[]
                     originals={}
                     texts=[line[-1] for line in lines]
@@ -480,6 +548,11 @@ class Live(QThread):
                         if self.isInterruptionRequested():
                             return
                         if text:
+                            if self.captions:
+                                coords=(x,y,r,b)
+                                originals[coords]=source
+                                rows.append((coords,text,None,None))
+                                continue
                             if self.compact:
                                 x,y,r,b=ink_bounds((x,y,r,b),lines,frame.shape[1],frame.shape[0],self.masks)
                             coords=(x,y,r,b)
@@ -487,6 +560,10 @@ class Live(QThread):
                             stable=next((old for old in last if old[1]==text and
                                          max(abs(a-c) for a,c in zip(old[0],coords))<=3),None)
                             crop=frame[y:b,x:r]
+                            if (stable and stable[0]==coords and last_gray is not None
+                                    and np.array_equal(last_frame[y:b,x:r],crop)):
+                                rows.append(stable)
+                                continue
                             bg,fg=palette(crop)
                             if self.compact:
                                 patch=glyph_patch(crop,bg,fg)
@@ -517,7 +594,7 @@ class Live(QThread):
                             self.context.commit([originals[r[0]] for r in rows],[r[1] for r in rows])
                     entry=None
                     if rows:
-                        last_gray=gray
+                        last_gray,last_frame=gray,frame
                         entry=(self.source,self.target or ('fr' if self.fr else 'en'),
                             '\n'.join(originals[row[0]] for row in rows),
                             '\n'.join(row[1] for row in rows))
@@ -526,7 +603,7 @@ class Live(QThread):
                     name='Ollama' if (self.context.llm if self.context else tr.llm) else ('FuguMT' if tr.direct else 'Argos')
                     state=f'{name}   ·   {elapsed} ms' if rows else 'En attente de texte · '+langs.NAMES[self.source]
                     self.output.emit(rows,state,generation,entry)
-                    self.msleep(max(1,38-elapsed))
+                    self.msleep(max(1,(150 if self.pace=="eco" else 38)-elapsed))
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -536,7 +613,7 @@ class Keys(QAbstractNativeEventFilter):
         super().__init__()
         self.actions={1:panel.toggle,2:panel.select,3:panel.hide_text}
         self.ids=[i for i,k in enumerate('TSH',1) if user.RegisterHotKey(None,i,0x4001,ord(k))]
-        self.play={4:panel.freeze,5:panel.copy_live,6:panel.bookmark_live}
+        self.play={4:panel.freeze,5:panel.copy_live,6:panel.bookmark_live,7:panel.refresh_text}
         self.actions.update(self.play)
         panel.keys=self
 
@@ -546,7 +623,7 @@ class Keys(QAbstractNativeEventFilter):
         return "Ctrl + Alt    "+"     ".join(labels) if labels else "Raccourcis de jeu indisponibles"
 
     def enable_play(self,enabled):
-        for i,k in enumerate('FCB',4):
+        for i,k in enumerate('FCBR',4):
             if enabled and i not in self.ids and user.RegisterHotKey(None,i,0x4003,ord(k)):
                 self.ids.append(i)
             elif not enabled and i in self.ids:
@@ -564,7 +641,7 @@ class Keys(QAbstractNativeEventFilter):
 
 class VekaPanel(QWidget):
     action=Signal(str)
-    sizes={"Review":(384,378),"Context":(384,444),"KotoLens":(384,260),"History":(384,448),"Options":(384,388),
+    sizes={"Review":(384,378),"Context":(384,444),"KotoLens":(384,260),"History":(384,448),"Options":(384,426),
            "Updates":(384,394),"Notice":(384,242)}
 
     def __init__(self,panel,view):
@@ -907,6 +984,8 @@ class Panel(QWidget):
             return value if value in allowed else default
         self.source=read('Source',langs.NAMES,'ja')
         self.lang=read('Traduction',langs.NAMES,'en')
+        self.pace=read('pace',('direct','stable','eco'),'direct')
+        self.captions=self.preferences.value('captions',False,type=bool)
         self.motor=read('motor',MOTORS,'auto')
         self.context_mode=read('context_mode',('auto','rpg','off'),'auto')
         self.notes={}
@@ -989,7 +1068,7 @@ class Panel(QWidget):
         if page=='Updates':
             return dict(startup=str(self.updates.auto).lower())
         if page=='Options':
-            return dict(motor=self.motor,mask='ink' if self.compact else 'box',
+            return dict(motor=self.motor,pace=self.pace,mask='sub' if self.captions else 'ink' if self.compact else 'box',
                         rpg=str(self.rpg).lower(),joined=str(self.group).lower(),
                         persist=str(self.persist).lower(),record=str(self.record).lower())
         return {}
@@ -1154,7 +1233,12 @@ class Panel(QWidget):
                 elif key=='engine' and value in MOTORS:
                     self.motor=value
                     self.preferences.setValue('motor',value)
-                elif key=='ink' and value in ('ink','box'):
+                elif key=='speed' and value in ('direct','stable','eco'):
+                    self.pace=value
+                    self.preferences.setValue('pace',value)
+                elif key=='ink' and value in ('ink','box','sub'):
+                    self.captions=value=='sub'
+                    self.preferences.setValue('captions',self.captions)
                     self.compact=value=='ink'
                     self.preferences.setValue('compact',self.compact)
             elif action in ('protect','joinLines','saveZones','logHistory'):
@@ -1215,6 +1299,17 @@ class Panel(QWidget):
             self.current=None
             self.status="Reprise…"
 
+    def refresh_text(self):
+        if self.live and not self.stopping:
+            # Invalidate queued displays and resume even from a frozen frame.
+            generation=self.live.generation
+            self.live.reset_at=generation+2-generation%2
+            self.live.generation=self.live.reset_at
+            self.current=None
+            self.layer.rows=[]
+            self.layer.update()
+            self.notify("Nouvelle scène")
+
     def copy_live(self):
         if self.live and self.current and not self.stopping:
             QApplication.clipboard().setText(self.current[3])
@@ -1260,6 +1355,13 @@ class Panel(QWidget):
         self.layer.rows=[]
         self.layer.rpg=self.rpg
         self.layer.exclusions=self.exclusions
+        self.layer.captions=self.captions
+        if self.captions:
+            strip=caption_area(self.zone,QApplication.primaryScreen().availableGeometry())
+            if strip is None:
+                self.restore()
+                self.inform("Sous-titres","Laisse au moins 62 pixels libres au-dessus ou au-dessous de la zone, ou choisis Caractères.")
+                return
         self.layer.setGeometry(self.zone)
         self.layer.show()
         try:
@@ -1269,10 +1371,12 @@ class Panel(QWidget):
             self.restore()
             self.inform('Capture',str(err))
             return
+        if self.captions:
+            self.layer.setGeometry(strip)
         masks=physical_masks(self.exclusions,self.layer.ratio,area['width'],area['height'])
         self.live=Live(area,target=="fr",self.motor=='ollama',self.group,self.motor!='argos',
                        self.rpg,masks,self.compact,source,target,packs,self.session,
-                       self.context_mode,self.notes.get(self.notes_key(),""))
+                       self.context_mode,self.notes.get(self.notes_key(),""),self.captions,self.pace)
         self.current=None
         self.live.progress.connect(self.progress)
         self.live.prepared.connect(self.minimize_ready)

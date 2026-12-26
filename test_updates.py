@@ -32,6 +32,13 @@ class Updates(unittest.TestCase):
         self.assertIsNone(u.choose(releases,'0.10.0'))
         self.assertIsNone(u.choose(releases,'1.0.0'))
 
+    def test_stable_upgrade(self):
+        item=dict(release('1.0.0'),prerelease=False)
+        update=u.choose([release(),item],'0.10.0')
+        self.assertEqual(update.version,'1.0.0')
+        self.assertFalse(update.preview)
+        self.assertIsNone(u.choose([item],u.VERSION))
+
     def test_metadata(self):
         for item in (release(size=-1),release(size=u.LIMIT+1),release(digest=None),
                      release(browser_download_url='https://example.org/installer.exe'),

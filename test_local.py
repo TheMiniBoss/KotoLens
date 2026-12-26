@@ -28,6 +28,55 @@ class TestLocal(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.prefs=app.QSettings(os.path.join(self.temp.name,'prefs.ini'),app.QSettings.IniFormat)
 
+    def test_caption_area(self):
+        screen=app.QRect(0,0,1280,720)
+        for y in (0,180,560):
+            zone=app.QRect(980,y,300,160)
+            strip=app.caption_area(zone,screen)
+            self.assertTrue(screen.contains(strip))
+            self.assertFalse(strip.intersects(zone))
+        self.assertIsNone(app.caption_area(screen,screen))
+        layer=app.Layer()
+        layer.captions=True
+        layer.resize(640,150)
+        layer.rows=[((1,1,5,9),'Even a narrow original can fit here.',None,None)]
+        self.assertTrue(layer.grab().toImage().pixelColor(320,75).alpha())
+        layer.hidden_text=True
+        self.assertFalse(layer.grab().toImage().pixelColor(320,75).alpha())
+
+    def test_caption_settings(self):
+        p=app.Panel(self.prefs)
+        p.dispatch('options')
+        p.dispatch('ink:sub')
+        p.dispatch('speed:eco')
+        q=app.Panel(self.prefs)
+        self.assertEqual(q.initial('Options')['mask'],'sub')
+        self.assertEqual(q.pace,'eco')
+        q.live=app.Live({},False,False,False)
+        q.live.generation=1
+        q.refresh_text()
+        self.assertEqual(q.live.generation,2)
+        q.display([], 'obsolete',0,('ja','en','古い','Old'))
+        self.assertIsNone(q.current)
+
+    def test_stable_rejects_replaced_text(self):
+        worker=app.Live({},False,False,False,pace='stable')
+        frame=dialogue('こんにちは。')
+        with patch.object(app,'Reader') as reader, patch.object(app,'Translator') as tr, patch.object(app.mss,'mss') as grab:
+            reader.return_value.read.return_value=[(40,22,255,76,'こんにちは。')]
+            capture=grab.return_value.__enter__.return_value.grab
+            capture.side_effect=[frame,dialogue('セーブ')]
+            with patch.object(worker,'isInterruptionRequested',side_effect=lambda:capture.call_count>=2):
+                worker.run()
+            tr.return_value.cached.assert_not_called()
+
+    def test_digit_change(self):
+        before=np.zeros((32,700),np.uint8)
+        after=before.copy()
+        after[5:25,640:644]=255
+        row=[((0,0,700,32),'Price 100')]
+        self.assertEqual(app.current_rows(row,before,after),[])
+
     def test_persistent_favorites(self):
         p=app.Panel(self.prefs)
         h=p.history
@@ -303,11 +352,11 @@ class TestLocal(unittest.TestCase):
             keys=app.Keys(p)
             self.assertEqual(keys.ids,[1,2,3])
             keys.enable_play(True)
-            self.assertEqual(keys.ids,[1,2,3,4,6])
+            self.assertEqual(keys.ids,[1,2,3,4,6,7])
             self.assertNotIn('Copier',keys.hint())
             keys.enable_play(False)
             self.assertEqual(keys.ids,[1,2,3])
-            self.assertEqual(win.UnregisterHotKey.call_count,2)
+            self.assertEqual(win.UnregisterHotKey.call_count,3)
 
     def test_live(self):
         worker=app.Live({},False,False,False)

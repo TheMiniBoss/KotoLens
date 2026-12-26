@@ -1,19 +1,16 @@
 ### Installation
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis KotoLens 0.2.0, 0.2.1 ou 0.3.0, ferme l’application et lance **KotoLens-Update-0.10.0.exe**. Si tu utilises la version portable, choisis le dossier de KotoLens.exe.
+- Depuis KotoLens 0.2.0, 0.2.1 ou 0.3.0, ferme l’application et lance **KotoLens-Update-1.0.0.exe**. Si tu utilises la version portable, choisis le dossier de KotoLens.exe.
 - Pour une nouvelle installation ou une version plus ancienne, lance **KotoLens-Setup.exe**. Tu peux aussi extraire le ZIP portable.
 
-### Réviser et conserver ses favoris
+### Traduction en jeu
 
-Ouvre **Historique**, active **Favoris**, puis choisis **Réviser**. Les cartes sont mélangées. Active **Traduction en premier** pour travailler en sens inverse. **Espace** révèle la réponse, **←** marque la carte à revoir et **→** la classe comme acquise. À la fin, **Espace** relance uniquement les cartes à revoir ou toute la série si elle est réussie. **Échap** revient aux favoris. Le score reste temporaire.
-
-Deux sauvegardes locales facultatives sont désactivées par défaut.
-
-- **Historique → Favoris → Garder sur ce PC** conserve les favoris actuels et futurs. Désactive cette option pour retirer la copie locale tout en gardant les favoris de la session.
-- **Réglages → Contexte du jeu → Garder ces notes sur ce PC → Appliquer** conserve le lexique et les notes de la zone et de la paire de langues actives. Décoche puis applique pour retirer la sauvegarde correspondante.
-
-Les données choisies sont en clair dans les paramètres Windows du compte, sous `HKEY_CURRENT_USER\Software\KotoLens\KotoLens`. L’historique automatique et la mémoire de conversation restent temporaires. La désinstallation peut laisser les paramètres du compte en place.
+- **Réglages → Affichage → Sous-titres** garde les textes d’origine visibles. La traduction apparaît juste au-dessus ou au-dessous de la sélection. Laisse au moins 62 pixels libres de ce côté. Pour RPG Maker, inclus le portrait et les choix dans la zone puis protège-les avec les cadres orange. Vérifie que le bandeau ne cache rien en dehors de la zone. **Alt + H** le masque.
+- **Direct** privilégie la réactivité. **Stable** vérifie la zone du texte après au moins 85 ms pour éviter de traduire des fragments en cours de frappe. **Éco** espace les captures pour réduire la charge. Le réglage se trouve dans **Réglages → Rythme**.
+- **Ctrl + Alt + R** efface le contexte récent, quitte le gel et relit la zone, sans toucher au lexique. Utilise ce raccourci quand tu changes de scène.
+- Avec le contexte **Auto** ou **RPG**, le lexique japonais sert aussi pour des achats, du butin et des messages de combat en anglais ou en français. Avec `リナ = Lina`, « リナのHPが１２０回復した！ » devient « Lina récupère 120 PV ! ». Les formulations inconnues passent au moteur local.
+- Les petites modifications de nombres sur de longues lignes sont mieux détectées. KotoLens réutilise le rendu des lignes inchangées et évite les requêtes Ollama en double dans une même image.
 
 ### Raccourcis en jeu et favoris
 
@@ -73,8 +70,20 @@ Choisis **Télécharger**, puis **Fermer et installer**. KotoLens contrôle la t
 
 Le panneau est écrit en [Veka](https://github.com/TheMiniBoss/Veka). Clique sur les valeurs pour changer de langue, de moteur ou de mode de masquage. Garde **Auto** et **Caractères** pour commencer. Sélectionne la boîte de dialogue avec **Alt + S**. En mode RPG Maker, trace les zones à protéger et valide par **Entrée**.
 
-- Les caractères japonais sont masqués localement et le texte traduit est détouré. Si le fond est complexe, le mode Rectangle reste disponible.
+- Les caractères japonais sont masqués localement et le texte traduit est détouré. Si le fond est complexe, le mode Bloc reste disponible.
 - Traduction par lots, cache des lignes reconnues et vérifications des nombres et de certaines négations.
 - Le français passe par l’anglais. Les dialogues ambigus, les noms propres et les polices stylisées peuvent encore donner des erreurs. La latence varie selon la zone et le PC.
 
-Préversion Windows non signée. Le jeu en conditions réelles reste à tester. [Guide et crédits](https://github.com/TheMiniBoss/KotoLens/blob/v0.10.0/LIRE-MOI.txt).
+Version Windows non signée. Le jeu en conditions réelles reste à tester. [Guide et crédits](https://github.com/TheMiniBoss/KotoLens/blob/v1.0.0/LIRE-MOI.txt).
+
+### Réviser et conserver ses favoris
+
+Ouvre **Historique**, active **Favoris**, puis choisis **Réviser**. Les cartes sont mélangées. Active **Traduction en premier** pour travailler en sens inverse. **Espace** révèle la réponse, **←** marque la carte à revoir et **→** la classe comme acquise. À la fin, **Espace** relance uniquement les cartes à revoir ou toute la série si elle est réussie. **Échap** revient aux favoris. Le score reste temporaire.
+
+Deux sauvegardes locales facultatives sont désactivées par défaut.
+
+- **Historique → Favoris → Garder sur ce PC** conserve les favoris actuels et futurs. Désactive cette option pour retirer la copie locale tout en gardant les favoris de la session.
+- **Réglages → Contexte du jeu → Garder ces notes sur ce PC → Appliquer** conserve le lexique et les notes de la zone et de la paire de langues actives. Décoche puis applique pour retirer la sauvegarde correspondante.
+
+Les données choisies sont en clair dans les paramètres Windows du compte, sous `HKEY_CURRENT_USER\Software\KotoLens\KotoLens`. L’historique automatique et la mémoire de conversation restent temporaires. La désinstallation peut laisser les paramètres du compte en place.
+
