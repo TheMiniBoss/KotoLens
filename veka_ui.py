@@ -53,7 +53,7 @@ class Veka:
             self.error()
         def receive(view,event,value,user):
             name=event.decode()
-            if name in ('source','language','engine','ink','profile') and value:
+            if name in ('source','language','engine','ink','profile','contextMode') and value:
                 buf=c.create_string_buffer(64)
                 self.data_text(value,buf,len(buf))
                 name+=':'+buf.value.decode()

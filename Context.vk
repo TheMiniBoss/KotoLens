@@ -1,0 +1,39 @@
+view Context {
+    @State var mode = "auto"
+    @Event contextMode(String)
+    @Event pasteNotes
+    @Event clearNotes
+    @Event applyContext
+    @Event dismiss
+    VStack(alignment: .leading, spacing: 10) {
+        Text("Contexte du jeu").font(.headline)
+        Text(model.place).font(.footnote).foregroundStyle(.Foreground.secondary)
+        Picker("Mémoire", selection: $mode) {
+            Text("Auto").tag("auto")
+            Text("RPG").tag("rpg")
+            Text("Non").tag("off")
+        }
+        .onChange(of: mode) { choice in emit contextMode(choice) }
+        Text("Auto suit les répliques. RPG ajoute le vocabulaire du jeu de rôle.").font(.footnote)
+        Divider()
+        HStack {
+            Button("Coller des notes") { emit pasteNotes }
+            Spacer()
+            Button("Effacer") { emit clearNotes }.disabled(model.empty)
+        }
+        Text(model.hint).font(.footnote).foregroundStyle(.Foreground.secondary)
+        ScrollView {
+            Text(model.preview)
+        }
+        Text(model.count).font(.footnote).foregroundStyle(.Foreground.secondary)
+        Text("Une ligne par nom = traduction. Les notes libres servent à Ollama.").font(.footnote)
+        HStack {
+            Button("Annuler") { emit dismiss }
+            Spacer()
+            Button("Appliquer") { emit applyContext }.buttonStyle(.prominent)
+        }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.WindowBackground)
+}

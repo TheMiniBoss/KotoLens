@@ -9,11 +9,11 @@ CRCCheck force
 AutoCloseWindow true
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-BrandingText "KotoLens   •   0.7.1"
-VIProductVersion "0.7.1.0"
+BrandingText "KotoLens   •   0.8.0"
+VIProductVersion "0.8.0.0"
 VIAddVersionKey "ProductName" "KotoLens"
 VIAddVersionKey "FileDescription" "Installation de KotoLens pour Windows"
-VIAddVersionKey "FileVersion" "0.7.1"
+VIAddVersionKey "FileVersion" "0.8.0"
 VIAddVersionKey "LegalCopyright" "KotoLens"
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -58,7 +58,7 @@ Section "KotoLens"
   CreateShortcut "$SMPROGRAMS\KotoLens.lnk" "$INSTDIR\KotoLens.exe"
   CreateShortcut "$DESKTOP\KotoLens.lnk" "$INSTDIR\KotoLens.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "KotoLens"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.7.1"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.8.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\KotoLens.exe"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

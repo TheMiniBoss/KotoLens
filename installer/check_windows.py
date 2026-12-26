@@ -37,6 +37,11 @@ panel.rpg=False
 panel.apply_slot()
 panel.dispatch("options")
 screenshot("Options","Options")
+panel.dispatch("editContext")
+screenshot("Context","Context")
+panel.dispatch("contextMode:rpg")
+panel.dispatch("applyContext")
+assert panel.context_mode=="rpg" and panel.page=="Options"
 panel.dispatch("protect")
 assert panel.rpg and panel.fields()["lockJoin"]
 panel.dispatch("engine:argos")
@@ -79,5 +84,8 @@ tr=app.Translator()
 assert tr.direct is not None
 assert 'never forgive' in tr.cached('お前を絶対に許さない！').lower()
 print(tr.many(['この武器はまだ装備できません。','君を信じている。']))
+import unittest, test_context
+result=unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromModule(test_context))
+assert result.wasSuccessful()
 panel.release_view()
 print('Embedded Windows runtime and models OK')

@@ -2,6 +2,7 @@ import ctypes as ct
 from ctypes import wintypes as wt
 import sys
 from updater import VERSION
+from game_context import GameContext, glossary
 import languages as langs
 from PySide6.QtCore import QSettings
 from engine import translator_for
@@ -400,8 +401,10 @@ class Live(QThread):
     prepared=Signal()
     progress=Signal(str)
 
-    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True,source="ja",target=None,packs=(),session=None):
+    def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True,source="ja",target=None,packs=(),session=None,context_mode="auto",notes=""):
         super().__init__()
+        self.context=(GameContext(source,target,context_mode,notes,llm)
+                      if target and context_mode!='off' else None)
         self.session=session
         self.source,self.target,self.packs=source,target,packs
         self.precise=precise
@@ -421,15 +424,21 @@ class Live(QThread):
                 return
             self.prepared.emit()
             if self.target:
-                reader,tr=(self.session or Session()).load(self.source,self.target,self.llm,self.precise)
+                reader,tr=(self.session or Session()).load(self.source,self.target,self.llm and not self.context,self.precise)
             else:
                 reader,tr=Reader(self.source),Translator(self.fr,self.llm,self.precise)
             last=[]
             previous=None
             last_gray=None
+            window=None
             with mss.mss() as screen:
                 while not self.isInterruptionRequested():
                     start=time.perf_counter()
+                    if self.context and sys.platform=="win32":
+                        active=user.GetForegroundWindow()
+                        if active!=window:
+                            self.context.reset()
+                            window,previous=active,None
                     frame=np.ascontiguousarray(np.asarray(screen.grab(self.area))[:,:,:3])
                     for l,t,r,b in self.masks:
                         frame[t:b,l:r]=0
@@ -451,8 +460,11 @@ class Live(QThread):
                         lines=paragraphs(lines,self.source)
                     rows=[]
                     originals={}
-                    translations = (tr.many([line[-1] for line in lines]) if len(lines)>1
-                                    else [tr.cached(line[-1]) for line in lines])
+                    texts=[line[-1] for line in lines]
+                    if self.context:
+                        translations=self.context.translate(texts,tr)
+                    else:
+                        translations=tr.many(texts) if len(texts)>1 else [tr.cached(t) for t in texts]
                     for (x,y,r,b,source),text in zip(lines, translations):
                         if self.isInterruptionRequested():
                             return
@@ -481,6 +493,13 @@ class Live(QThread):
                         if len(valid)!=len(rows):
                             previous=None
                         rows=valid
+                    if self.context:
+                        if sys.platform=="win32" and user.GetForegroundWindow()!=window:
+                            self.context.reset()
+                            previous=None
+                            rows=[]
+                        else:
+                            self.context.commit([originals[r[0]] for r in rows],[r[1] for r in rows])
                     if rows:
                         last_gray=gray
                         self.dialogue.emit((self.source,self.target or ('fr' if self.fr else 'en'),
@@ -488,7 +507,7 @@ class Live(QThread):
                             '\n'.join(row[1] for row in rows)))
                     last=rows
                     elapsed=round((time.perf_counter()-start)*1000)
-                    name='Ollama' if tr.llm else ('FuguMT' if tr.direct else 'Argos')
+                    name='Ollama' if (self.context.llm if self.context else tr.llm) else ('FuguMT' if tr.direct else 'Argos')
                     state=f'{name}   ·   {elapsed} ms' if rows else 'En attente de texte · '+langs.NAMES[self.source]
                     self.output.emit(rows,state)
                     self.msleep(max(1,38-elapsed))
@@ -513,7 +532,7 @@ class Keys(QAbstractNativeEventFilter):
 
 class VekaPanel(QWidget):
     action=Signal(str)
-    sizes={"KotoLens":(384,260),"History":(384,412),"Options":(384,388),
+    sizes={"Context":(384,402),"KotoLens":(384,260),"History":(384,412),"Options":(384,388),
            "Updates":(384,394),"Notice":(384,242)}
 
     def __init__(self,panel,view):
@@ -702,6 +721,8 @@ class Panel(QWidget):
         self.source=read('Source',langs.NAMES,'ja')
         self.lang=read('Traduction',langs.NAMES,'en')
         self.motor=read('motor',MOTORS,'auto')
+        self.context_mode=read('context_mode',('auto','rpg','off'),'auto')
+        self.notes={}
         self.slot=read('slot',SLOTS,'one')
         for key in ('persist','record','compact','group','rpg'):
             setattr(self,key,self.preferences.value(key,key in ('compact','group','record'),type=bool))
@@ -757,7 +778,12 @@ class Panel(QWidget):
                 self.zones.pop(self.slot)
                 self.status="Écran modifié"
 
+    def notes_key(self):
+        return self.slot,self.source,self.lang
+
     def initial(self,page):
+        if page=='Context':
+            return dict(mode=self.context_mode)
         if page=='KotoLens':
             return dict(src=self.source,dst=self.lang,slot=self.slot)
         if page=='Updates':
@@ -769,6 +795,11 @@ class Panel(QWidget):
         return {}
 
     def fields(self):
+        if self.page=='Context':
+            return dict(place=f"Zone {SLOTS.index(self.slot)+1} · {langs.NAMES[self.source]} → {langs.NAMES[self.lang]}",
+                        hint=self.notes_hint,preview=self.draft or "Exemple\nリナ = Lina\nLina est une magicienne.",
+                        empty=not self.draft,
+                        count=f"{len(glossary(self.draft))} terme(s) · {len(self.draft)}/600")
         if self.page=='History':
             return self.history.fields()
         if self.page=='Updates':
@@ -777,6 +808,7 @@ class Panel(QWidget):
             return self.notice
         if self.page=='Options':
             return dict(versionLabel='v'+VERSION,routeLabel=self.route_label(),lockJoin=self.rpg,
+                        contextLabel={'auto':'Auto','rpg':'RPG','off':'Non'}[self.context_mode],
                         forget=f'Oublier la zone {SLOTS.index(self.slot)+1}',noZone=self.slot not in self.zones)
         from veka_ui import fields
         zone=f'{self.zone.width()} × {self.zone.height()}' if self.zone else 'À définir'
@@ -811,6 +843,30 @@ class Panel(QWidget):
         self.navigate('Notice')
 
     def dispatch(self,action):
+        if self.page=='Context':
+            if action in ('contextMode:auto','contextMode:rpg','contextMode:off'):
+                self.draft_mode=action.split(':')[1]
+            elif action=='pasteNotes':
+                value=QApplication.clipboard().text().strip()
+                if not value or len(value)>600 or chr(0) in value:
+                    self.notes_hint="Colle entre 1 et 600 caractères."
+                else:
+                    self.draft=value.replace('\r\n','\n')
+                    self.notes_hint="Vérifie le texte avant de l’appliquer."
+            elif action=='clearNotes':
+                self.draft=''
+                self.notes_hint="Applique pour effacer les notes de cette zone."
+            elif action in ('applyContext','dismiss'):
+                if action=='applyContext':
+                    self.context_mode=self.draft_mode
+                    self.preferences.setValue('context_mode',self.context_mode)
+                    if self.draft:
+                        self.notes[self.notes_key()]=self.draft
+                    else:
+                        self.notes.pop(self.notes_key(),None)
+                self.draft=''
+                self.navigate('Options')
+            return
         if self.page=='History':
             self.history.perform(action)
             return
@@ -838,6 +894,11 @@ class Panel(QWidget):
                 self.updates.present()
             elif action=='options':
                 self.navigate('Options')
+            elif action=='editContext':
+                self.draft=self.notes.get(self.notes_key(),'')
+                self.draft_mode=self.context_mode
+                self.notes_hint="Notes en mémoire pour cette session."
+                self.navigate("Context")
             elif action=='selectArea':
                 self.select()
             elif action=='forget':
@@ -949,7 +1010,8 @@ class Panel(QWidget):
             return
         masks=physical_masks(self.exclusions,self.layer.ratio,area['width'],area['height'])
         self.live=Live(area,target=="fr",self.motor=='ollama',self.group,self.motor!='argos',
-                       self.rpg,masks,self.compact,source,target,packs,self.session)
+                       self.rpg,masks,self.compact,source,target,packs,self.session,
+                       self.context_mode,self.notes.get(self.notes_key(),""))
         self.live.dialogue.connect(self.history.add)
         self.live.progress.connect(self.progress)
         self.live.prepared.connect(self.minimize_ready)

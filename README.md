@@ -2,11 +2,27 @@
 
 Traducteur local de dialogues pour Windows 11 x64. La traduction se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## [KotoLens 0.7.1 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.7.1)
+## [KotoLens 0.8.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.8.0)
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.7.1.exe**.
+- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.8.0.exe**.
 - Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
+
+### Contexte du jeu
+
+Dans **Réglages → Contexte du jeu**, **Auto** utilise les lignes voisines et les dernières répliques pour certains choix ambigus. Par exemple, « やめる » devient « Leave shop » dans un menu d’achat et « Cancel » avec les commandes de combat. **RPG** ajoute des termes de jeu de rôle. **Non** désactive le contexte et le lexique. Le choix du mode vaut pour toutes les zones.
+
+Copie tes notes, ouvre **Coller des notes**, vérifie l’aperçu puis clique sur **Appliquer**. Exemple pour le japonais vers l’anglais, avec une entrée par ligne et 600 caractères au total.
+
+    リナ = Lina
+    月の剣 = Moonblade
+    Lina is a mage searching for her brother.
+
+Le lexique reconnaît les lignes entières et certains noms en tête de réplique. Les notes libres servent uniquement au moteur local **Ollama** avec `qwen2.5:3b`. Les notes restent en mémoire, séparées par zone et par paire de langues. Pour changer de jeu dans la même zone, efface les notes ou remplace-les, puis applique la modification.
+
+La mémoire de conversation est distincte de l’historique. Elle conserve au maximum trois échanges et repart à zéro à la reprise, au changement de fenêtre ou après 45 secondes sans nouvelle réplique. Elle peut aussi se vider sur des indices de changement de menu. Le moteur lit le texte reconnu à l’écran, sans accéder aux fichiers ni à la mémoire du jeu.
+
+Les règles locales ciblent surtout le japonais vers l’anglais ou le français et l’anglais vers le français. Avec Ollama, les sept langues bénéficient du contexte dans la requête locale, au prix d’un délai possible. Les réponses incertaines peuvent encore contenir des erreurs. En cas de panne du serveur, la traduction embarquée prend le relais.
 
 ### Panneau compact
 

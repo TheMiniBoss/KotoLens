@@ -11,9 +11,10 @@ view Options {
     @Event joinLines
     @Event saveZones
     @Event logHistory
+    @Event editContext
     @Event forget
     @Event dismiss
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 10) {
         HStack {
             Text("Réglages").font(.headline)
             Spacer()
@@ -42,7 +43,11 @@ view Options {
             .onChange(of: persist) { choice in emit saveZones }
         Toggle("Garder un historique en mémoire", isOn: $record)
             .onChange(of: record) { choice in emit logHistory }
-        Text("Alt + H   Masquer ou afficher la traduction").font(.footnote).foregroundStyle(.Foreground.secondary)
+        HStack {
+            Text("Contexte du jeu")
+            Spacer()
+            Button(model.contextLabel) { emit editContext }
+        }
         HStack {
             Button(model.forget) { emit forget }.disabled(model.noZone)
             Spacer()

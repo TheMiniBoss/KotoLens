@@ -59,6 +59,30 @@ class TestLocal(unittest.TestCase):
         p.dispatch('saveZones')
         self.assertFalse(self.prefs.contains('zones'))
 
+    def test_context_controls(self):
+        panel=app.Panel(self.prefs)
+        panel.dispatch('options')
+        panel.dispatch('editContext')
+        with patch.object(app.QApplication,'clipboard') as cb:
+            cb.return_value.text.return_value='リナ = Lina'
+            panel.dispatch('pasteNotes')
+            panel.dispatch('contextMode:rpg')
+            panel.dispatch('applyContext')
+        self.assertEqual(panel.notes[panel.notes_key()],'リナ = Lina')
+        self.assertEqual(panel.context_mode,'rpg')
+        panel.dispatch('editContext')
+        panel.dispatch('clearNotes')
+        panel.dispatch('dismiss')
+        self.assertEqual(panel.notes[panel.notes_key()],'リナ = Lina')
+        panel.dispatch('dismiss')
+        panel.dispatch('profile:two')
+        self.assertNotIn(panel.notes_key(),panel.notes)
+        panel.dispatch('profile:one')
+        panel.dispatch('language:fr')
+        self.assertNotIn(panel.notes_key(),panel.notes)
+        self.assertFalse(app.Panel(self.prefs).notes)
+        self.assertEqual(app.Panel(self.prefs).context_mode,'rpg')
+
     def test_notice(self):
         p=app.Panel(self.prefs)
         p.dispatch('language:ja')
