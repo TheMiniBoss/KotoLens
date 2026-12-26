@@ -7,6 +7,7 @@ import shutil
 import sys
 import subprocess
 from build import build
+from font import fetch_font
 
 ROOT = Path(__file__).resolve().parents[1]
 OCR = 'https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0/onnx/PP-OCRv4/'
@@ -53,7 +54,8 @@ def package(work, dist):
     runtime = source / 'runtime'
     models.mkdir(parents=True)
     dist.mkdir(exist_ok=True)
-    for name in ('app.py','languages.py','Guide.vk','Notice.vk','Context.vk','game_context.py','test_context.py','Options.vk','History.vk','Updates.vk','updater.py','update_ui.py','test_updates.py','veka_ui.py','veka.dll','KotoLens.vk','engine.py','start.py','launcher.c','test_local.py',
+    fetch_font()
+    for name in ('BIZUDGothic-Regular.ttf','BIZUDGothic-OFL.txt','app.py','languages.py','Guide.vk','Notice.vk','Context.vk','game_context.py','test_context.py','Options.vk','History.vk','Updates.vk','updater.py','update_ui.py','test_updates.py','veka_ui.py','veka.dll','KotoLens.vk','engine.py','start.py','launcher.c','test_local.py',
                  'requirements.txt','Essai.html','LIRE-MOI.txt'):
         shutil.copyfile(ROOT/name, source/name)
     fetch_fugu(models/'fugu')
@@ -61,7 +63,7 @@ def package(work, dist):
     subprocess.run(['curl','-fsSL','--retry','3','https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx','-o',latin], check=True)
     if hashlib.sha256(latin.read_bytes()).hexdigest() != 'b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a':
         raise ValueError('latin.onnx')
-    subprocess.run(['makensis', '-V2', '-DLATIN='+str(latin), '-DOUTPUT='+str(dist/'KotoLens-Update-0.8.0.exe'),
+    subprocess.run(['makensis', '-V2', '-DLATIN='+str(latin), '-DOUTPUT='+str(dist/'KotoLens-Update-0.8.1.exe'),
                     ROOT/'installer/veka.nsi'], check=True)
     for name, (url, digest) in ASSETS.items():
         path = work / name

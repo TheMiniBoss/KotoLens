@@ -18,6 +18,7 @@ def screenshot(page,name):
     assert panel.grab().save('KotoLens-'+name+'.png')
 
 screenshot("KotoLens","Veka")
+assert panel.veka.ui.font_family, 'Japanese font registration failed' 
 for y in range(45,115,6):
     QTest.mouseClick(panel.veka,Qt.LeftButton,pos=QPoint(192,y))
     QTest.qWait(70)
@@ -73,6 +74,7 @@ panel.dispatch('showHistory')
 screenshot("History","History")
 QTest.keyClick(panel.veka,Qt.Key_Left)
 assert h.index==0
+screenshot("History","Japanese")
 QTest.keyClick(panel.veka,Qt.Key_Right)
 assert h.index==1
 panel.dispatch('erase')

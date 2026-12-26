@@ -2,11 +2,13 @@
 
 Traducteur local de dialogues pour Windows 11 x64. La traduction se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## [KotoLens 0.8.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.8.0)
+## [KotoLens 0.8.1 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.8.1)
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.8.0.exe**.
+- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.8.1.exe**.
 - Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
+
+La version Windows inclut BIZ UDGothic sous licence SIL OFL 1.1 pour afficher le japonais dans Veka. Pour les sources, lance `python installer/font.py`.
 
 ### Contexte du jeu
 

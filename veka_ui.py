@@ -15,6 +15,9 @@ class Event(c.Structure):
 
 
 class Veka:
+    # Veka's GUI-thread font registry is shared by every view.
+    font_family = None
+
     def __init__(self,emit,view="KotoLens",initial=None):
         dll=c.CDLL(str(ROOT/'veka.dll'))
         def bind(name,ret,*args):
@@ -23,6 +26,13 @@ class Veka:
             fn.restype=ret
             setattr(self,name,fn)
         bind('last_error',S)
+        font=ROOT/'BIZUDGothic-Regular.ttf'
+        if not Veka.font_family and font.is_file():
+            bind('font_register_file',S,S)
+            bind('font_merge',None,S)
+            Veka.font_family=self.font_register_file(str(font).encode())
+            if Veka.font_family:
+                self.font_merge(Veka.font_family)
         bind('vk_load',P,S)
         bind('vk_free',None,P)
         bind('vk_view',P,P,S)

@@ -1,4 +1,4 @@
-KotoLens 0.8.0 • Windows 11 x64 • Version expérimentale
+KotoLens 0.8.1 • Windows 11 x64 • Version expérimentale
 
 Extrais tout le ZIP dans un dossier court, par exemple C:\Jeux\KotoLens.
 Ouvre Essai.html dans ton navigateur, puis KotoLens.exe. Le lanceur non signé
@@ -145,3 +145,6 @@ Le lexique reconnaît les lignes entières et certains noms en tête de répliqu
 La mémoire de conversation est distincte de l’historique. Elle conserve au maximum trois échanges et repart à zéro à la reprise, au changement de fenêtre ou après 45 secondes sans nouvelle réplique. Elle peut aussi se vider sur des indices de changement de menu. Le moteur lit le texte reconnu à l’écran, sans accéder aux fichiers ni à la mémoire du jeu.
 
 Les règles locales ciblent surtout le japonais vers l’anglais ou le français et l’anglais vers le français. Avec Ollama, les sept langues bénéficient du contexte dans la requête locale, au prix d’un délai possible. Les réponses incertaines peuvent encore contenir des erreurs. En cas de panne du serveur, la traduction embarquée prend le relais.
+
+BIZ UDGothic · Copyright 2022 The BIZ UDGothic Project Authors
+SIL Open Font License 1.1, voir BIZUDGothic-OFL.txt.
