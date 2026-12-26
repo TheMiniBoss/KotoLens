@@ -2,13 +2,23 @@
 
 Traducteur local de dialogues pour Windows 11 x64. La traduction se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## [KotoLens 0.8.1 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.8.1)
+## [KotoLens 0.9.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v0.9.0)
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.8.1.exe**.
+- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-0.9.0.exe**.
 - Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
 
 La version Windows inclut BIZ UDGothic sous licence SIL OFL 1.1 pour afficher le japonais dans Veka. Pour les sources, lance `python installer/font.py`.
+
+### Raccourcis en jeu et favoris
+
+- **Ctrl + Alt + F** fige la traduction en cours et suspend la capture. Le jeu continue. Répète le raccourci pour relire l’écran et reprendre. **Alt + H** masque le texte sans interrompre la capture.
+- **Ctrl + Alt + C** copie la traduction affichée.
+- **Ctrl + Alt + B** épingle la réplique et sa traduction. Cette action manuelle fonctionne même si l’historique automatique est désactivé.
+
+Ces raccourcis sont réservés uniquement pendant la traduction. Si un autre programme en utilise un, ouvre KotoLens via la barre des tâches pour utiliser les boutons du direct.
+
+Après une pause avec **Alt + T**, ouvre **Historique** et active **Favoris**. Tu peux conserver jusqu’à 100 favoris en mémoire, indépendamment des 50 derniers dialogues. **Copier la liste** copie les deux langues de chaque entrée de la liste affichée. **Effacer** demande confirmation et ne supprime que la liste sélectionnée. À la fermeture de KotoLens, les deux listes sont perdues. Le presse-papiers de Windows reste indépendant.
 
 ### Contexte du jeu
 

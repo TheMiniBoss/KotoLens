@@ -12,6 +12,9 @@ view KotoLens {
     @Event checkUpdates
     @Event options
     @Event visibility
+    @Event freeze
+    @Event copyLive
+    @Event bookmarkLive
 
     VStack(alignment: .leading, spacing: 10) {
         HStack {
@@ -59,16 +62,20 @@ view KotoLens {
             }
         }
         Divider()
-        HStack {
-            Picker("Zone", selection: $slot) {
-                Text("1").tag("one")
-                Text("2").tag("two")
-                Text("3").tag("three")
+        if model.running {
+            Text(model.shortcuts).font(.footnote).foregroundStyle(.Foreground.secondary)
+        } else {
+            HStack {
+                Picker("Zone", selection: $slot) {
+                    Text("1").tag("one")
+                    Text("2").tag("two")
+                    Text("3").tag("three")
+                }
+                .disabled(model.running)
+                .onChange(of: slot) { choice in emit profile(choice) }
+                Spacer()
+                Text(model.zone).font(.footnote).foregroundStyle(.Foreground.secondary)
             }
-            .disabled(model.running)
-            .onChange(of: slot) { choice in emit profile(choice) }
-            Spacer()
-            Text(model.zone).font(.footnote).foregroundStyle(.Foreground.secondary)
         }
         HStack {
             if model.running {
@@ -84,12 +91,22 @@ view KotoLens {
             Button(model.action) { emit runLive }.buttonStyle(.prominent).disabled(model.stopping)
         }
         Divider()
-        HStack(spacing: 0) {
-            Button("Réglages") { emit options }.buttonStyle(.plain).disabled(model.running)
-            Spacer()
-            Button("Historique") { emit showHistory }.buttonStyle(.plain).disabled(model.running)
-            Spacer()
-            Button(model.updateLabel) { emit checkUpdates }.buttonStyle(.plain).disabled(model.running)
+        if model.running {
+            HStack(spacing: 0) {
+                Button(model.freezeLabel) { emit freeze }.buttonStyle(.plain).disabled(model.noLine)
+                Spacer()
+                Button("Copier") { emit copyLive }.buttonStyle(.plain).disabled(model.noLine)
+                Spacer()
+                Button(model.bookmarkLabel) { emit bookmarkLive }.buttonStyle(.plain).disabled(model.noLine)
+            }
+        } else {
+            HStack(spacing: 0) {
+                Button("Réglages") { emit options }.buttonStyle(.plain).disabled(model.running)
+                Spacer()
+                Button("Historique") { emit showHistory }.buttonStyle(.plain).disabled(model.running)
+                Spacer()
+                Button(model.updateLabel) { emit checkUpdates }.buttonStyle(.plain).disabled(model.running)
+            }
         }
     }
     .padding(16)

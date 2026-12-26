@@ -395,14 +395,15 @@ class Session:
 
 
 class Live(QThread):
-    dialogue=Signal(tuple)
-    output=Signal(list,str)
+    output=Signal(list,str,int,object)
     failed=Signal(str)
     prepared=Signal()
     progress=Signal(str)
 
     def __init__(self,area,fr,llm,group,precise=True,rpg=False,masks=(),compact=True,source="ja",target=None,packs=(),session=None,context_mode="auto",notes=""):
         super().__init__()
+        # Odd generations are frozen. Ignore work queued before a freeze or resume.
+        self.generation=0
         self.context=(GameContext(source,target,context_mode,notes,llm)
                       if target and context_mode!='off' else None)
         self.session=session
@@ -431,8 +432,17 @@ class Live(QThread):
             previous=None
             last_gray=None
             window=None
+            processed=0
             with mss.mss() as screen:
                 while not self.isInterruptionRequested():
+                    generation=self.generation
+                    if generation%2:
+                        self.msleep(30)
+                        continue
+                    if generation!=processed:
+                        previous=last_gray=None
+                        last=[]
+                        processed=generation
                     start=time.perf_counter()
                     if self.context and sys.platform=="win32":
                         active=user.GetForegroundWindow()
@@ -452,7 +462,7 @@ class Live(QThread):
                         valid=current_rows(last,last_gray,gray)
                         if len(valid)!=len(last):
                             last=valid
-                            self.output.emit(last,'Dialogue en cours…')
+                            self.output.emit(last,'Dialogue en cours…',generation,None)
                     lines=reader.read(frame)
                     if self.rpg:
                         lines=safe_lines(lines,self.masks)
@@ -485,6 +495,8 @@ class Live(QThread):
                                 rows.append(stable)
                             else:
                                 rows.append((coords,text,background(crop,bg),fg))
+                    if generation!=self.generation:
+                        continue
                     if rows and (self.rpg or (self.target and time.perf_counter()-start>.055)):
                         # Translation may finish after a menu opened. Check again
                         # against the game before drawing anything over it.
@@ -493,6 +505,8 @@ class Live(QThread):
                         if len(valid)!=len(rows):
                             previous=None
                         rows=valid
+                    if generation!=self.generation:
+                        continue
                     if self.context:
                         if sys.platform=="win32" and user.GetForegroundWindow()!=window:
                             self.context.reset()
@@ -500,16 +514,17 @@ class Live(QThread):
                             rows=[]
                         else:
                             self.context.commit([originals[r[0]] for r in rows],[r[1] for r in rows])
+                    entry=None
                     if rows:
                         last_gray=gray
-                        self.dialogue.emit((self.source,self.target or ('fr' if self.fr else 'en'),
+                        entry=(self.source,self.target or ('fr' if self.fr else 'en'),
                             '\n'.join(originals[row[0]] for row in rows),
-                            '\n'.join(row[1] for row in rows)))
+                            '\n'.join(row[1] for row in rows))
                     last=rows
                     elapsed=round((time.perf_counter()-start)*1000)
                     name='Ollama' if (self.context.llm if self.context else tr.llm) else ('FuguMT' if tr.direct else 'Argos')
                     state=f'{name}   ·   {elapsed} ms' if rows else 'En attente de texte · '+langs.NAMES[self.source]
-                    self.output.emit(rows,state)
+                    self.output.emit(rows,state,generation,entry)
                     self.msleep(max(1,38-elapsed))
         except Exception as exc:
             self.failed.emit(str(exc))
@@ -520,6 +535,22 @@ class Keys(QAbstractNativeEventFilter):
         super().__init__()
         self.actions={1:panel.toggle,2:panel.select,3:panel.hide_text}
         self.ids=[i for i,k in enumerate('TSH',1) if user.RegisterHotKey(None,i,0x4001,ord(k))]
+        self.play={4:panel.freeze,5:panel.copy_live,6:panel.bookmark_live}
+        self.actions.update(self.play)
+        panel.keys=self
+
+    def hint(self):
+        labels=[f"{key} · {label}" for i,(key,label) in enumerate(zip("FCB",("Figer","Copier","Favori")),4)
+                if i in self.ids]
+        return "Ctrl + Alt    "+"     ".join(labels) if labels else "Raccourcis de jeu indisponibles"
+
+    def enable_play(self,enabled):
+        for i,k in enumerate('FCB',4):
+            if enabled and i not in self.ids and user.RegisterHotKey(None,i,0x4003,ord(k)):
+                self.ids.append(i)
+            elif not enabled and i in self.ids:
+                user.UnregisterHotKey(None,i)
+                self.ids.remove(i)
 
     def nativeEventFilter(self,kind,message):
         if bytes(kind).startswith(b'windows'):
@@ -532,7 +563,7 @@ class Keys(QAbstractNativeEventFilter):
 
 class VekaPanel(QWidget):
     action=Signal(str)
-    sizes={"Context":(384,402),"KotoLens":(384,260),"History":(384,412),"Options":(384,388),
+    sizes={"Context":(384,402),"KotoLens":(384,260),"History":(384,448),"Options":(384,388),
            "Updates":(384,394),"Notice":(384,242)}
 
     def __init__(self,panel,view):
@@ -651,49 +682,102 @@ class History:
     def __init__(self,panel):
         self.panel=panel
         self.entries=[]
+        self.favorites=[]
+        self.filtered=False
         self.index=0
         self.hint=""
+        self.confirm=False
+
+    @property
+    def items(self):
+        return self.favorites if self.filtered else self.entries
 
     def present(self):
-        self.index=max(0,len(self.entries)-1)
-        self.hint=self.description()
+        self.filtered=False
+        self.rewind()
         self.panel.navigate("History")
 
+    def rewind(self):
+        self.confirm=False
+        self.index=max(0,len(self.items)-1)
+        self.hint=self.description()
+
     def description(self):
-        return "50 dialogues en mémoire" if self.panel.record else "Historique désactivé dans Réglages"
+        if self.filtered:
+            return "Favoris de la session · 100 maximum"
+        return "50 derniers dialogues · En mémoire" if self.panel.record else "Historique désactivé dans Réglages"
 
     def add(self,item):
         if self.panel.record and (not self.entries or item!=self.entries[-1]):
             self.entries.append(item)
             del self.entries[:-50]
 
+    def bookmark(self,item):
+        if item in self.favorites:
+            return "Déjà en favori"
+        if len(self.favorites)>=100:
+            return "100 favoris · Retire une entrée"
+        self.favorites.append(item)
+        return "Favori ajouté"
+
     def fields(self):
-        n=len(self.entries)
-        a,b,raw,result=self.entries[self.index] if n else ('','','Aucun dialogue pour le moment.','')
+        n=len(self.items)
+        item=self.items[self.index] if n else None
+        empty="Aucun favori pour le moment." if self.filtered else "Aucun dialogue pour le moment."
+        a,b,raw,result=item or ('','',empty,'')
         return dict(position=f"{self.index+1} / {n}" if n else "",hint=self.hint,
             source=langs.NAMES.get(a,''),target=langs.NAMES.get(b,''),original=raw,result=result,
+            bookmarkLabel="Retirer" if item in self.favorites else "Épingler",
+            filterLabel=f"Favoris ({len(self.favorites)})",
+            eraseLabel="Confirmer" if self.confirm else "Effacer",
             first=self.index==0,last=self.index>=n-1,empty=not n)
 
     def perform(self,action):
         if action=='dismiss':
             self.panel.navigate('KotoLens')
             return
-        if not self.entries:
+        if action=='filterFavorites':
+            self.filtered=not self.filtered
+            self.rewind()
             return
+        if not self.items:
+            return
+        if action!='erase':
+            self.confirm=False
         self.hint=self.description()
+        item=self.items[self.index]
         if action=='older':
             self.index=max(0,self.index-1)
         elif action=='newer':
-            self.index=min(len(self.entries)-1,self.index+1)
+            self.index=min(len(self.items)-1,self.index+1)
         elif action in ('copyOriginal','copyResult'):
-            QApplication.clipboard().setText(self.entries[self.index][2 if action=='copyOriginal' else 3])
+            QApplication.clipboard().setText(item[2 if action=='copyOriginal' else 3])
             self.hint='Original copié' if action=='copyOriginal' else 'Traduction copiée'
+        elif action=='copyList':
+            blocks=[f"[{langs.NAMES[a]} → {langs.NAMES[b]}]\n{raw}\n{result}"
+                    for a,b,raw,result in self.items]
+            QApplication.clipboard().setText('\n\n'.join(blocks))
+            self.hint='Liste bilingue copiée'
+        elif action=='pin':
+            if item in self.favorites:
+                self.favorites.remove(item)
+                self.index=min(self.index,max(0,len(self.items)-1))
+                self.hint="Favori retiré"
+            else:
+                self.hint=self.bookmark(item)
         elif action=='erase':
-            self.entries.clear()
-            self.panel.layer.rows=[]
-            self.index=0
-            self.panel.session=Session()
-            self.hint='Historique et caches effacés'
+            if not self.confirm:
+                self.confirm=True
+                self.hint="Effacer tous les favoris ?" if self.filtered else "Effacer l’historique ? Favoris conservés."
+                return
+            self.items.clear()
+            self.rewind()
+            if self.filtered:
+                self.hint="Favoris effacés"
+            else:
+                self.panel.layer.rows=[]
+                self.panel.session=Session()
+                self.hint='Historique et caches effacés'
 
 
 SLOTS=('one','two','three')
@@ -705,6 +789,11 @@ class Panel(QWidget):
         super().__init__()
         self.setWindowTitle(f'KotoLens {VERSION}')
         self.live=self.veka=None
+        self.current=self.keys=None
+        self.feedback=""
+        self.feedback_timer=QTimer(self)
+        self.feedback_timer.setSingleShot(True)
+        self.feedback_timer.timeout.connect(self.clear_feedback)
         self.closing=self.stopping=False
         self.session=Session()
         self.layer=Layer()
@@ -814,8 +903,12 @@ class Panel(QWidget):
         zone=f'{self.zone.width()} × {self.zone.height()}' if self.zone else 'À définir'
         if self.rpg and self.zone:
             zone=f'RPG · {len(self.exclusions)} masque' + ('s' if len(self.exclusions)!=1 else '')
-        return fields(self.status,zone,bool(self.live),self.stopping,self.update_label,
-                      bool(self.zone),self.layer.hidden_text,self.rpg)
+        frozen=bool(self.live and self.live.generation%2)
+        status=self.feedback or ('Traduction figée' if frozen and not self.stopping else self.status)
+        return fields(status,zone,bool(self.live),self.stopping,self.update_label,
+                      bool(self.zone),self.layer.hidden_text,self.rpg,frozen,
+                      bool(self.current and not self.stopping),self.current in self.history.favorites,
+                      self.keys.hint() if self.keys and self.live else "Ctrl + Alt    F · Figer     C · Copier     B · Favori")
 
     def release_view(self):
         if self.veka:
@@ -885,6 +978,12 @@ class Panel(QWidget):
             return
         if action=='runLive' and not self.stopping:
             self.toggle()
+        elif action=='freeze':
+            self.freeze()
+        elif action=='copyLive':
+            self.copy_live()
+        elif action=='bookmarkLive':
+            self.bookmark_live()
         elif action=='visibility':
             self.hide_text()
         elif not self.live:
@@ -964,6 +1063,35 @@ class Panel(QWidget):
         self.apply_slot()
         self.toggle()
 
+    def clear_feedback(self):
+        self.feedback=""
+
+    def notify(self,message):
+        self.feedback=message
+        self.feedback_timer.start(1800)
+
+    def freeze(self):
+        if not self.live or self.stopping:
+            return
+        if not self.current and not self.live.generation%2:
+            return
+        self.live.generation+=1
+        self.clear_feedback()
+        if not self.live.generation%2:
+            self.layer.rows=[]
+            self.layer.update()
+            self.current=None
+            self.status="Reprise…"
+
+    def copy_live(self):
+        if self.live and self.current and not self.stopping:
+            QApplication.clipboard().setText(self.current[3])
+            self.notify("Traduction copiée")
+
+    def bookmark_live(self):
+        if self.live and self.current and not self.stopping:
+            self.notify(self.history.bookmark(self.current))
+
     def hide_text(self):
         if self.live:
             self.layer.hidden_text=not self.layer.hidden_text
@@ -975,6 +1103,7 @@ class Panel(QWidget):
         if self.live:
             self.live.requestInterruption()
             self.layer.hide()
+            self.clear_feedback()
             self.status='Arrêt…'
             self.stopping=True
             return
@@ -1012,7 +1141,7 @@ class Panel(QWidget):
         self.live=Live(area,target=="fr",self.motor=='ollama',self.group,self.motor!='argos',
                        self.rpg,masks,self.compact,source,target,packs,self.session,
                        self.context_mode,self.notes.get(self.notes_key(),""))
-        self.live.dialogue.connect(self.history.add)
+        self.current=None
         self.live.progress.connect(self.progress)
         self.live.prepared.connect(self.minimize_ready)
         self.live.output.connect(self.display)
@@ -1027,6 +1156,8 @@ class Panel(QWidget):
 
     def minimize_ready(self):
         if self.live and not self.live.isInterruptionRequested():
+            if self.keys:
+                self.keys.enable_play(True)
             self.showMinimized()
 
     def route_label(self):
@@ -1037,8 +1168,11 @@ class Panel(QWidget):
         name={'auto':'FuguMT' if a=='ja' else 'Argos','argos':'Argos','ollama':'Ollama'}[self.motor]
         return f'{name}   ·   {langs.NAMES[a]}{via} → {langs.NAMES[b]}'
 
-    def display(self,rows,state):
-        if self.live and not self.stopping:
+    def display(self,rows,state,generation,entry):
+        if self.live and not self.stopping and generation==self.live.generation and not generation%2:
+            self.current=entry
+            if entry:
+                self.history.add(entry)
             self.layer.rows=rows
             self.layer.update()
             self.status=state
@@ -1049,6 +1183,11 @@ class Panel(QWidget):
             self.inform('Traduction interrompue',message)
 
     def stopped(self):
+        if self.keys:
+            self.keys.enable_play(False)
+        self.current=None
+        self.clear_feedback()
+        self.layer.rows=[]
         self.layer.hide()
         self.live.deleteLater()
         self.live=None

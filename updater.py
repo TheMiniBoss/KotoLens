@@ -10,7 +10,7 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
-VERSION = "0.8.1"
+VERSION = "0.9.0"
 REPO = "TheMiniBoss/KotoLens"
 RELEASES = f"https://github.com/{REPO}/releases"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=50"

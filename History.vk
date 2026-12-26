@@ -1,15 +1,25 @@
 view History {
+    @State var favorites = false
+    @Event filterFavorites
+    @Event copyList
+    @Event pin
     @Event older
     @Event newer
     @Event copyOriginal
     @Event copyResult
     @Event erase
     @Event dismiss
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 10) {
         HStack {
             Text("Historique").font(.headline)
             Spacer()
             Text(model.position).foregroundStyle(.Foreground.secondary)
+        }
+        HStack {
+            Toggle(model.filterLabel, isOn: $favorites)
+                .onChange(of: favorites) { choice in emit filterFavorites }
+            Spacer()
+            Button(model.bookmarkLabel) { emit pin }.disabled(model.empty)
         }
         Text(model.hint).font(.footnote).foregroundStyle(.Foreground.secondary)
         Divider()
@@ -34,7 +44,9 @@ view History {
         }
         Divider()
         HStack {
-            Button("Effacer") { emit erase }.disabled(model.empty)
+            Button(model.eraseLabel) { emit erase }.disabled(model.empty)
+            Spacer()
+            Button("Copier la liste") { emit copyList }.disabled(model.empty)
             Spacer()
             Button("Fermer") { emit dismiss }
         }

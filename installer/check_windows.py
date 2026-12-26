@@ -36,6 +36,16 @@ screenshot("KotoLens","Zone")
 panel.zones.clear()
 panel.rpg=False
 panel.apply_slot()
+panel.live=app.Live({},False,False,False)
+panel.display([], "Test",0,('ja','en','こんにちは。','Hello.'))
+panel.dispatch("freeze")
+screenshot("KotoLens","Live")
+panel.dispatch("bookmarkLive")
+assert panel.history.favorites
+panel.dispatch("freeze")
+panel.live=None
+panel.history.entries.clear()
+panel.status='Prêt'
 panel.dispatch("options")
 screenshot("Options","Options")
 panel.dispatch("editContext")
@@ -78,7 +88,11 @@ screenshot("History","Japanese")
 QTest.keyClick(panel.veka,Qt.Key_Right)
 assert h.index==1
 panel.dispatch('erase')
-assert not h.entries
+assert h.entries and h.confirm
+panel.dispatch('erase')
+assert not h.entries and h.favorites
+panel.dispatch('filterFavorites')
+assert h.fields()['result']=='Hello.'
 panel.dispatch('dismiss')
 assert panel.page=="KotoLens"
 reader=app.Reader()

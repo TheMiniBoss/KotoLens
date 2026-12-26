@@ -143,8 +143,81 @@ class TestLocal(unittest.TestCase):
         h.perform('copyResult')
         self.assertEqual(qt.clipboard().text(),'Réponse 53')
         h.perform('erase')
+        self.assertEqual(len(h.entries),50)
+        h.perform('erase')
         self.assertTrue(h.fields()['empty'])
         h.perform('dismiss')
+
+    def test_bookmarks(self):
+        p=app.Panel(self.prefs)
+        h=p.history
+        item=('ja','fr','こんにちは','Bonjour')
+        h.add(item)
+        h.present()
+        h.perform('pin')
+        self.assertEqual(h.bookmark(item),"Déjà en favori")
+        for i in range(60):
+            h.add(('en','fr',str(i),str(i)))
+        self.assertNotIn(item,h.entries)
+        h.perform('filterFavorites')
+        self.assertEqual(h.fields()['original'],item[2])
+        h.perform('copyList')
+        self.assertEqual(qt.clipboard().text(),'[Japonais → Français]\nこんにちは\nBonjour')
+        h.perform('erase')
+        h.perform('filterFavorites')
+        self.assertFalse(h.confirm)
+        h.perform('erase')
+        h.perform('erase')
+        self.assertFalse(h.entries)
+        self.assertEqual(h.favorites,[item])
+        h.perform('filterFavorites')
+        h.perform('pin')
+        self.assertTrue(h.fields()['empty'])
+        self.assertEqual(h.index,0)
+
+    def test_freeze_and_resume(self):
+        p=app.Panel(self.prefs)
+        p.live=app.Live({},False,False,False)
+        p.record=False
+        a=('ja','fr','こんにちは','Bonjour')
+        b=('ja','fr','はい','Oui')
+        p.freeze()
+        self.assertEqual(p.live.generation,0)
+        p.display([], "Test",0,a)
+        p.dispatch('freeze')
+        self.assertEqual(p.fields()['freezeLabel'],'Reprendre')
+        p.display([], "Late",0,b)
+        p.dispatch('copyLive')
+        self.assertEqual(qt.clipboard().text(),'Bonjour')
+        p.dispatch('bookmarkLive')
+        self.assertEqual(p.history.favorites,[a])
+        self.assertFalse(p.history.entries)
+        p.dispatch('freeze')
+        p.display([], "Stale",0,a)
+        self.assertIsNone(p.current)
+        p.display([], "Fresh",2,b)
+        self.assertEqual(p.current,b)
+
+    def test_frozen_worker(self):
+        worker=app.Live({},False,False,False)
+        worker.generation=1
+        with patch.object(app,'Reader'), patch.object(app,'Translator'), patch.object(app.mss,'mss') as grab:
+            with patch.object(worker,'isInterruptionRequested',side_effect=[False,False,True]):
+                worker.run()
+            grab.return_value.__enter__.return_value.grab.assert_not_called()
+
+    def test_play_keys(self):
+        p=app.Panel(self.prefs)
+        with patch.object(app,'user',create=True) as win:
+            win.RegisterHotKey.side_effect=lambda hwnd,i,mods,vk:i!=5
+            keys=app.Keys(p)
+            self.assertEqual(keys.ids,[1,2,3])
+            keys.enable_play(True)
+            self.assertEqual(keys.ids,[1,2,3,4,6])
+            self.assertNotIn('Copier',keys.hint())
+            keys.enable_play(False)
+            self.assertEqual(keys.ids,[1,2,3])
+            self.assertEqual(win.UnregisterHotKey.call_count,2)
 
     def test_live(self):
         worker=app.Live({},False,False,False)

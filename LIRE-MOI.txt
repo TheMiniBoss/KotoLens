@@ -1,4 +1,4 @@
-KotoLens 0.8.1 • Windows 11 x64 • Version expérimentale
+KotoLens 0.9.0 • Windows 11 x64 • Version expérimentale
 
 Extrais tout le ZIP dans un dossier court, par exemple C:\Jeux\KotoLens.
 Ouvre Essai.html dans ton navigateur, puis KotoLens.exe. Le lanceur non signé
@@ -148,3 +148,13 @@ Les règles locales ciblent surtout le japonais vers l’anglais ou le français
 
 BIZ UDGothic · Copyright 2022 The BIZ UDGothic Project Authors
 SIL Open Font License 1.1, voir BIZUDGothic-OFL.txt.
+
+Raccourcis en jeu et favoris
+
+- Ctrl + Alt + F fige la traduction en cours et suspend la capture. Le jeu continue. Répète le raccourci pour relire l’écran et reprendre. Alt + H masque le texte sans interrompre la capture.
+- Ctrl + Alt + C copie la traduction affichée.
+- Ctrl + Alt + B épingle la réplique et sa traduction. Cette action manuelle fonctionne même si l’historique automatique est désactivé.
+
+Ces raccourcis sont réservés uniquement pendant la traduction. Si un autre programme en utilise un, ouvre KotoLens via la barre des tâches pour utiliser les boutons du direct.
+
+Après une pause avec Alt + T, ouvre Historique et active Favoris. Tu peux conserver jusqu’à 100 favoris en mémoire, indépendamment des 50 derniers dialogues. Copier la liste copie les deux langues de chaque entrée de la liste affichée. Effacer demande confirmation et ne supprime que la liste sélectionnée. À la fermeture de KotoLens, les deux listes sont perdues. Le presse-papiers de Windows reste indépendant.

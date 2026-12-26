@@ -118,8 +118,10 @@ class Veka:
 
 
 def fields(status="Prêt",zone="À définir",running=False,stopping=False,updates="Mises à jour",
-           has_area=False,hidden=False,rpg=False):
-    return dict(updateLabel=updates,status=status,zone=zone,hasArea=has_area,
+           has_area=False,hidden=False,rpg=False,frozen=False,available=False,pinned=False,shortcuts="Ctrl + Alt    F · Figer     C · Copier     B · Favori"):
+    return dict(shortcuts=shortcuts,freezeLabel="Reprendre" if frozen else "Figer",noLine=not available,
+                bookmarkLabel="Épinglé" if pinned else "Épingler",
+                updateLabel=updates,status=status,zone=zone,hasArea=has_area,
                 action="Arrêter   Alt + T" if running else ("Démarrer   Alt + T" if has_area else "Choisir la zone"),
                 visibility="Afficher   Alt + H" if hidden else "Masquer   Alt + H",
                 mode="RPG Maker" if rpg else "Alt + S",
