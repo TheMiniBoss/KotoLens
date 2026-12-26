@@ -25,6 +25,7 @@ class TestContext(unittest.TestCase):
         self.assertEqual(self.frame('「薬草」を３個手に入れた。','リナが仲間になった！'),
                          ['Butin : Herbe médicinale × 3.','Lina rejoint le groupe !'])
         self.assertEqual(self.frame('【リナ】「こんにちは！」'),['Lina: Bonjour !'])
+        self.assertEqual(self.frame('スライムに１，２００のダメージを与えた！'),['Slime subit 1 200 dégâts !'])
         self.model.many.assert_not_called()
         self.model.cached.assert_not_called()
         self.assertEqual(self.frame('謎の箱を使いますか？'),['Default'])

@@ -105,7 +105,10 @@ def game_event(base,french,terms):
             name=match[1].strip('「」『』 ')
             label=terms.get(norm(name)) or NOUNS.get(name,('',''))[int(french)]
             if label:
-                result=(fr if french else en).format(label,*match.groups()[1:])
+                amounts=match.groups()[1:]
+                if french:
+                    amounts=[re.sub(r'(?<=\d),(?=\d{3}(?:,|$))',' ',n) for n in amounts]
+                result=(fr if french else en).format(label,*amounts)
                 if engine.same_amounts(base,result):
                     return result
     return ''

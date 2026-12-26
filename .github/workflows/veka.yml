@@ -14,10 +14,10 @@ jobs:
       - name: Validate the pinned Veka runtime and the panel
         shell: pwsh
         run: |
-          curl.exe -fsSL --retry 3 https://github.com/TheMiniBoss/KotoLens/releases/download/v0.5.0/KotoLens-Win11.zip -o base.zip
-          if ((Get-FileHash base.zip).Hash -ne '9c58178425c184ec10f2c734f6c06fece154e8c9e38c8612e9fb5200d80af6bb') { throw 'Base checksum' }
+          curl.exe -fsSL --retry 3 https://github.com/TheMiniBoss/KotoLens/releases/download/v0.10.0/KotoLens-Win11.zip -o base.zip
+          if ((Get-FileHash base.zip).Hash -ne '34e6215a15fcb407b8e683fcb5f4ae1e3a5dbd416ae4cecb3e43b1e32278b841') { throw 'Base checksum' }
           7z x base.zip -obase -bso0
-          Copy-Item base/KotoLens/veka.dll .
+          Copy-Item base/KotoLens/veka.dll,base/KotoLens/BIZUDGothic-Regular.ttf,base/KotoLens/BIZUDGothic-OFL.txt .
           if ((Get-FileHash veka.dll).Hash -ne 'd43a2e7b0f2a5871c8467248dd7fea3c8932b51f0c61f475d4b91c89476432da') { throw 'Veka checksum' }
           python installer/font.py
           if ($LASTEXITCODE -ne 0) { throw "Font checksum" }
