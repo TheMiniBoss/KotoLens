@@ -1,4 +1,4 @@
-KotoLens 1.0.0 • Windows 11 x64 • Version non signée
+KotoLens 1.0.1 • Windows 11 x64 • Version non signée
 
 Extrais tout le ZIP dans un dossier court, par exemple C:\Jeux\KotoLens.
 Ouvre Essai.html dans ton navigateur, puis KotoLens.exe. Le lanceur non signé
@@ -16,7 +16,7 @@ aucune clé ni compte requis. Les langues supplémentaires se téléchargent une
 
 Traduction en jeu
 
-- Réglages → Affichage → Sous-titres garde les textes d’origine visibles. La traduction apparaît juste au-dessus ou au-dessous de la sélection. Laisse au moins 62 pixels libres de ce côté. Pour RPG Maker, inclus le portrait et les choix dans la zone puis protège-les avec les cadres orange. Vérifie que le bandeau ne cache rien en dehors de la zone. Alt + H le masque.
+- Réglages → Texte → Sous-titres garde les textes d’origine visibles. La traduction apparaît juste au-dessus ou au-dessous de la sélection. Laisse au moins 62 pixels libres de ce côté. Pour RPG Maker, inclus le portrait et les choix dans la zone puis protège-les avec les cadres orange. Vérifie que le bandeau ne cache rien en dehors de la zone. Alt + H le masque.
 - Direct privilégie la réactivité. Stable vérifie la zone du texte après au moins 85 ms pour éviter de traduire des fragments en cours de frappe. Éco espace les captures pour réduire la charge. Le réglage se trouve dans Réglages → Rythme.
 - Ctrl + Alt + R efface le contexte récent, quitte le gel et relit la zone, sans toucher au lexique. Utilise ce raccourci quand tu changes de scène.
 - Avec le contexte Auto ou RPG, le lexique japonais sert aussi pour des achats, du butin et des messages de combat en anglais ou en français. Avec リナ = Lina, « リナのHPが１２０回復した！ » devient « Lina récupère 120 PV ! ». Les formulations inconnues passent au moteur local.
@@ -32,7 +32,7 @@ La conservation des zones au redémarrage est désactivée par défaut. Si tu l�
 
 Panneau Veka
 Choisis les langues dans les menus puis le moteur dans le sélecteur segmenté. Le mode
-Caractères masque uniquement les traits détectés du texte, avec un contour
+Lettres masque uniquement les traits détectés du texte, avec un contour
 autour de la traduction. Sur fond texturé ou très clair, essaie Bloc si
 le japonais reste visible. Une ligne trop longue pour son cadre peut rester en
 japonais. Les boutons de configuration sont disponibles quand le Live est arrêté.

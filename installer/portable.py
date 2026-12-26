@@ -63,7 +63,7 @@ def package(work, dist):
     subprocess.run(['curl','-fsSL','--retry','3','https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx','-o',latin], check=True)
     if hashlib.sha256(latin.read_bytes()).hexdigest() != 'b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a':
         raise ValueError('latin.onnx')
-    subprocess.run(['makensis', '-V2', '-DLATIN='+str(latin), '-DOUTPUT='+str(dist/'KotoLens-Update-1.0.0.exe'),
+    subprocess.run(['makensis', '-V2', '-DLATIN='+str(latin), '-DOUTPUT='+str(dist/'KotoLens-Update-1.0.1.exe'),
                     ROOT/'installer/veka.nsi'], check=True)
     for name, (url, digest) in ASSETS.items():
         path = work / name

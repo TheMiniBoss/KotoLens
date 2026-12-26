@@ -36,8 +36,8 @@ view Options {
             Text("Éco").tag("eco")
         }
         .onChange(of: pace) { choice in emit speed(choice) }
-        Picker("Affichage", selection: $mask) {
-            Text("Caractères").tag("ink")
+        Picker("Texte", selection: $mask) {
+            Text("Lettres").tag("ink")
             Text("Bloc").tag("box")
             Text("Sous-titres").tag("sub")
         }

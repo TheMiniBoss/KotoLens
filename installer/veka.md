@@ -1,12 +1,14 @@
+Correctif 1.0.1 — les libellés du sélecteur de texte sont raccourcis pour éviter un chevauchement dans les réglages.
+
 ### Installation
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis KotoLens 0.2.0, 0.2.1 ou 0.3.0, ferme l’application et lance **KotoLens-Update-1.0.0.exe**. Si tu utilises la version portable, choisis le dossier de KotoLens.exe.
+- Depuis KotoLens 0.2.0, 0.2.1 ou 0.3.0, ferme l’application et lance **KotoLens-Update-1.0.1.exe**. Si tu utilises la version portable, choisis le dossier de KotoLens.exe.
 - Pour une nouvelle installation ou une version plus ancienne, lance **KotoLens-Setup.exe**. Tu peux aussi extraire le ZIP portable.
 
 ### Traduction en jeu
 
-- **Réglages → Affichage → Sous-titres** garde les textes d’origine visibles. La traduction apparaît juste au-dessus ou au-dessous de la sélection. Laisse au moins 62 pixels libres de ce côté. Pour RPG Maker, inclus le portrait et les choix dans la zone puis protège-les avec les cadres orange. Vérifie que le bandeau ne cache rien en dehors de la zone. **Alt + H** le masque.
+- **Réglages → Texte → Sous-titres** garde les textes d’origine visibles. La traduction apparaît juste au-dessus ou au-dessous de la sélection. Laisse au moins 62 pixels libres de ce côté. Pour RPG Maker, inclus le portrait et les choix dans la zone puis protège-les avec les cadres orange. Vérifie que le bandeau ne cache rien en dehors de la zone. **Alt + H** le masque.
 - **Direct** privilégie la réactivité. **Stable** vérifie la zone du texte après au moins 85 ms pour éviter de traduire des fragments en cours de frappe. **Éco** espace les captures pour réduire la charge. Le réglage se trouve dans **Réglages → Rythme**.
 - **Ctrl + Alt + R** efface le contexte récent, quitte le gel et relit la zone, sans toucher au lexique. Utilise ce raccourci quand tu changes de scène.
 - Avec le contexte **Auto** ou **RPG**, le lexique japonais sert aussi pour des achats, du butin et des messages de combat en anglais ou en français. Avec `リナ = Lina`, « リナのHPが１２０回復した！ » devient « Lina récupère 120 PV ! ». Les formulations inconnues passent au moteur local.
@@ -68,13 +70,13 @@ Choisis **Télécharger**, puis **Fermer et installer**. KotoLens contrôle la t
 
 ### En jeu
 
-Le panneau est écrit en [Veka](https://github.com/TheMiniBoss/Veka). Clique sur les valeurs pour changer de langue, de moteur ou de mode de masquage. Garde **Auto** et **Caractères** pour commencer. Sélectionne la boîte de dialogue avec **Alt + S**. En mode RPG Maker, trace les zones à protéger et valide par **Entrée**.
+Le panneau est écrit en [Veka](https://github.com/TheMiniBoss/Veka). Clique sur les valeurs pour changer de langue, de moteur ou de mode de masquage. Garde **Auto** et **Lettres** pour commencer. Sélectionne la boîte de dialogue avec **Alt + S**. En mode RPG Maker, trace les zones à protéger et valide par **Entrée**.
 
 - Les caractères japonais sont masqués localement et le texte traduit est détouré. Si le fond est complexe, le mode Bloc reste disponible.
 - Traduction par lots, cache des lignes reconnues et vérifications des nombres et de certaines négations.
 - Le français passe par l’anglais. Les dialogues ambigus, les noms propres et les polices stylisées peuvent encore donner des erreurs. La latence varie selon la zone et le PC.
 
-Version Windows non signée. Le jeu en conditions réelles reste à tester. [Guide et crédits](https://github.com/TheMiniBoss/KotoLens/blob/v1.0.0/LIRE-MOI.txt).
+Version Windows non signée. Le jeu en conditions réelles reste à tester. [Guide et crédits](https://github.com/TheMiniBoss/KotoLens/blob/v1.0.1/LIRE-MOI.txt).
 
 ### Réviser et conserver ses favoris
 

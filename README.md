@@ -2,17 +2,17 @@
 
 Traducteur local de dialogues pour Windows 11 x64. La traduction se superpose à la zone sélectionnée sur l'écran principal. Le mode Argos fonctionne hors ligne, sans compte ni quota.
 
-## [KotoLens 1.0.0 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v1.0.0)
+## [KotoLens 1.0.1 pour Windows](https://github.com/TheMiniBoss/KotoLens/releases/tag/v1.0.1)
 
 - Depuis la version 0.4.0, ouvre **Mises à jour** et choisis **Télécharger**.
-- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-1.0.0.exe**.
+- Depuis 0.2.0, 0.2.1 ou 0.3.0, ferme le programme et lance **KotoLens-Update-1.0.1.exe**.
 - Pour une première installation, utilise **KotoLens-Setup.exe**. Le ZIP reste disponible en version portable.
 
 La version Windows inclut BIZ UDGothic sous licence SIL OFL 1.1 pour afficher le japonais dans Veka. Pour les sources, lance `python installer/font.py`.
 
 ### Traduction en jeu
 
-- **Réglages → Affichage → Sous-titres** garde les textes d’origine visibles. La traduction apparaît juste au-dessus ou au-dessous de la sélection. Laisse au moins 62 pixels libres de ce côté. Pour RPG Maker, inclus le portrait et les choix dans la zone puis protège-les avec les cadres orange. Vérifie que le bandeau ne cache rien en dehors de la zone. **Alt + H** le masque.
+- **Réglages → Texte → Sous-titres** garde les textes d’origine visibles. La traduction apparaît juste au-dessus ou au-dessous de la sélection. Laisse au moins 62 pixels libres de ce côté. Pour RPG Maker, inclus le portrait et les choix dans la zone puis protège-les avec les cadres orange. Vérifie que le bandeau ne cache rien en dehors de la zone. **Alt + H** le masque.
 - **Direct** privilégie la réactivité. **Stable** vérifie la zone du texte après au moins 85 ms pour éviter de traduire des fragments en cours de frappe. **Éco** espace les captures pour réduire la charge. Le réglage se trouve dans **Réglages → Rythme**.
 - **Ctrl + Alt + R** efface le contexte récent, quitte le gel et relit la zone, sans toucher au lexique. Utilise ce raccourci quand tu changes de scène.
 - Avec le contexte **Auto** ou **RPG**, le lexique japonais sert aussi pour des achats, du butin et des messages de combat en anglais ou en français. Avec `リナ = Lina`, « リナのHPが１２０回復した！ » devient « Lina récupère 120 PV ! ». Les formulations inconnues passent au moteur local.
@@ -72,7 +72,7 @@ Arrête la traduction avec **Alt + T** si elle est active. Clique sur **Mises à
 
 Choisis **Télécharger**, puis **Fermer et installer**. KotoLens contrôle la taille et l’empreinte SHA-256 publiées par GitHub et ouvre l’assistant dans le dossier actuel. Les modèles sont conservés. Les exécutables ne sont pas signés.
 
-Le panneau [KotoLens.vk](KotoLens.vk) est rendu par [Veka](https://github.com/TheMiniBoss/Veka) en mode hôte. Le segment **Caractères** active le masquage local des traits. Le mode **Bloc** reste disponible pour les fonds difficiles. Active **RPG Maker** et sélectionne les zones à protéger manuellement si nécessaire. Voir le [guide](LIRE-MOI.txt).
+Le panneau [KotoLens.vk](KotoLens.vk) est rendu par [Veka](https://github.com/TheMiniBoss/Veka) en mode hôte. Le segment **Lettres** active le masquage local des traits. Le mode **Bloc** reste disponible pour les fonds difficiles. Active **RPG Maker** et sélectionne les zones à protéger manuellement si nécessaire. Voir le [guide](LIRE-MOI.txt).
 
 ## Lancer depuis les sources
 

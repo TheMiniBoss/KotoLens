@@ -1360,7 +1360,7 @@ class Panel(QWidget):
             strip=caption_area(self.zone,QApplication.primaryScreen().availableGeometry())
             if strip is None:
                 self.restore()
-                self.inform("Sous-titres","Laisse au moins 62 pixels libres au-dessus ou au-dessous de la zone, ou choisis Caractères.")
+                self.inform("Sous-titres","Laisse au moins 62 pixels libres au-dessus ou au-dessous de la zone, ou choisis Lettres.")
                 return
         self.layer.setGeometry(self.zone)
         self.layer.show()
